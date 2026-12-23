@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Grain</title>
+<meta name="claude:search" content="Grain is a vintage film camera web app for iPhone Safari. You pick a roll of film, shoot with a live film-look viewfinder, wind the film after each shot and develop a 24-shot roll, with on-camera flash look, plastic-lens softness, random exposure, light leaks, grain, double exposure, a segmented orange date stamp and film-scan borders with sprocket holes. It looks like a dark retro camera body with film canister chips, a ribbed wind wheel and a silver shutter, similar to disposable-camera apps.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Grain">
+<meta name="theme-color" content="#1c1a17">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Fraunces:opsz,wght@9..144,800&family=Inter:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--body:#1c1a17;--panel:#2b2824;--cream:#ede3cf;--dim:#ede3cf88;--amber:#f2801f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--body);color:var(--cream);font:16px/1.4 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+button:focus-visible,[tabindex]:focus-visible,input:focus-visible{outline:2px solid var(--amber);outline-offset:3px;border-radius:8px}
+button:disabled{opacity:.4;cursor:default}
+svg{display:block}
+[hidden]{display:none!important}
+#app{height:100dvh;display:flex;flex-direction:column;gap:10px;padding:calc(env(safe-area-inset-top) + 6px) 16px calc(env(safe-area-inset-bottom) + 12px)}
+
+/* top bar */
+header{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;flex:none}
+header .l,header .r{display:flex;gap:2px;align-items:center}
+header .r{justify-content:flex-end}
+.logo{font:800 22px/1 Fraunces,Georgia,serif;letter-spacing:.32em;padding-left:.32em}
+.icon{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
+.icon.on{color:var(--amber)}
+.tag{font:13px "Share Tech Mono",monospace;min-width:44px;height:32px;padding:0 8px;border:1.5px solid var(--dim);border-radius:6px;color:var(--dim);margin:0 4px}
+.tag.on{color:var(--amber);border-color:var(--amber)}
+#dblBtn.pending{background:var(--amber);color:#1c1a17;animation:pulse .9s ease-in-out infinite alternate}
+@keyframes pulse{to{opacity:.55}}
+
+/* viewfinder */
+#wrap{flex:1;min-height:0;display:grid;place-items:center}
+#vf{position:relative;background:#000;border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px #ffffff14,0 10px 30px #0008}
+#vf.instant{background:#f2efe6;border-radius:6px}
+#vf.scan{background:#0d0b0a;border-radius:4px}
+#art{position:absolute;inset:0;width:100%;height:100%}
+#shot{position:relative;width:100%;height:100%;background:#000;overflow:hidden}
+#cv{width:100%;height:100%;display:block}
+#ghost canvas{position:absolute;inset:0;width:100%;height:100%;opacity:.5;mix-blend-mode:screen;pointer-events:none}
+#badge{position:absolute;left:8px;top:8px;font:11px "Share Tech Mono",monospace;background:#000a;padding:4px 8px;border-radius:99px;color:var(--cream);pointer-events:none}
+#msg{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px}
+#msg.show{display:flex}
+#msg p{margin:0;max-width:26ch;color:var(--dim);font-size:15px}
+.pill{background:var(--cream);color:#1c1a17;font-weight:700;padding:0 20px;border-radius:99px;min-height:44px}
+#blink{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .25s ease-out;z-index:12}
+#blink.on{opacity:1;transition:none}
+#flashScreen{position:fixed;inset:0;background:#fffaf0;opacity:0;pointer-events:none;z-index:12}
+#flashScreen.on{opacity:1}
+
+/* film picker */
+#films{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 4px 2px;scrollbar-width:none;flex:none}
+#films::-webkit-scrollbar{display:none}
+.film{flex:none;scroll-snap-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;width:58px;transition:opacity .2s}
+.film.locked{opacity:.3}
+.can{position:relative;width:44px;height:54px;border-radius:6px;display:grid;place-items:center;font:800 12px Inter,sans-serif;color:#000b;box-shadow:inset -8px 0 12px #0003,inset 6px 0 8px #fff3;transition:transform .2s}
+.can::before{content:"";position:absolute;top:5px;left:0;right:0;height:6px;background:#0005}
+.film span{font:12px "Share Tech Mono",monospace;color:var(--dim)}
+.film[aria-pressed=true] .can{transform:scale(1.08);outline:2px solid var(--cream);outline-offset:3px}
+.film[aria-pressed=true] span{color:var(--cream)}
+
+/* wind wheel (roll mode) */
+#windRow{display:none;align-items:center;justify-content:center;gap:14px;flex:none;height:40px}
+body.roll #windRow{display:flex}
+#wheel{width:190px;height:34px;border-radius:8px;background:repeating-linear-gradient(90deg,#4d473f 0 3px,#191715 3px 9px);box-shadow:inset 0 9px 10px -5px #000d,inset 0 -9px 10px -5px #000d,0 0 0 1px #ffffff1f;touch-action:none;cursor:grab;transition:opacity .2s}
+#wheel.done{opacity:.35;cursor:default}
+#wheel.nudge{animation:nudge .35s}
+@keyframes nudge{30%{transform:translateX(-6px)}60%{transform:translateX(6px)}}
+#windLbl{font:13px "Share Tech Mono",monospace;color:var(--dim);width:118px}
+#windLbl.need{color:var(--amber)}
+
+/* bottom controls */
+footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;flex:none}
+#thumb{width:54px;height:54px;border-radius:9px;background:var(--panel) center/cover;box-shadow:0 0 0 1px #ede3cf40}
+#shutter{width:82px;height:82px;border-radius:50%;background:linear-gradient(#eee,#999);display:grid;place-items:center;box-shadow:0 4px 12px #0009;transition:transform .12s,opacity .2s}
+#shutter:active{transform:scale(.92)}
+#shutter i{width:60px;height:60px;border-radius:50%;background:#dcdcdc;box-shadow:0 0 0 3px #0003}
+#shutter.busy i{background:var(--amber)}
+#shutter.locked{opacity:.45}
+#flip{justify-self:end;width:54px;height:54px;border-radius:50%;background:var(--panel);display:grid;place-items:center}
+
+/* viewer */
+#viewer{position:fixed;inset:0;background:#000;display:none;flex-direction:column;padding:calc(env(safe-area-inset-top) + 6px) 12px calc(env(safe-area-inset-bottom) + 12px);gap:12px;z-index:15}
+#viewer.show{display:flex}
+#viewer .bar{display:flex;justify-content:space-between;align-items:center;height:44px;gap:8px}
+#viewer .bar button{min-height:44px;padding:0 12px;font-weight:700}
+#delV{color:#ff8a7a;margin-left:auto}
+#big{flex:1;min-height:0;display:grid;place-items:center}
+#big img{max-width:100%;max-height:100%;object-fit:contain;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto}
+#hint{text-align:center;font-size:13px;color:var(--dim);margin:0}
+#strip{display:flex;gap:8px;overflow-x:auto;flex:none;padding-bottom:2px}
+#strip button{flex:none;width:52px;height:52px;border-radius:6px;background:center/cover;opacity:.55}
+#strip button.cur{opacity:1;outline:2px solid var(--cream)}
+
+/* settings sheet */
+#sheet{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:20}
+#sheet.show{display:flex}
+#sheet .panel{width:100%;max-width:560px;margin:0 auto;background:#24211e;border-radius:18px 18px 0 0;padding:6px 18px calc(env(safe-area-inset-bottom) + 18px);max-height:88dvh;overflow:auto;-webkit-user-select:none}
+.sheetHead{display:flex;justify-content:space-between;align-items:center;height:52px}
+.sheetHead h2{font:800 20px Fraunces,Georgia,serif;margin:0}
+.sheetHead button{font-weight:700;min-height:44px;padding:0 4px;color:var(--amber)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 0;border-top:1px solid #ffffff14}
+.row b{display:block;font-weight:700;font-size:16px}
+.row small{display:block;color:var(--dim);font-size:13px;margin-top:2px}
+.row.col{flex-direction:column;align-items:stretch;gap:10px}
+.row.sub{padding-top:0;border-top:0}
+.sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:99px;background:#4a4540;position:relative;flex:none;margin:0;transition:background .2s;cursor:pointer}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 2px 4px #0005}
+.sw:checked{background:var(--amber)}
+.sw:checked::after{transform:translateX(20px)}
+.seg{display:flex;background:#151311;border-radius:10px;padding:3px;gap:3px}
+.seg button{flex:1;min-height:40px;border-radius:8px;font-size:14px;color:var(--dim)}
+.seg button[aria-pressed=true]{background:var(--cream);color:#1c1a17;font-weight:700}
+.small{min-height:38px;padding:0 14px;font-size:14px}
+.link{width:100%;text-align:left;font-weight:700;color:var(--amber);min-height:50px}
+.note{color:var(--dim);font-size:13px;margin:6px 0 0}
+
+/* developing */
+#dev{position:fixed;inset:0;z-index:30;display:none;place-items:center;background:radial-gradient(circle at 50% 40%,#5c0e08,#170302 72%);text-align:center;color:#ffb8a6}
+#dev.show{display:grid}
+#dev h2{font:800 28px/1.1 Fraunces,Georgia,serif;margin:0 0 8px;color:#ffd4c7}
+#dev p{margin:0 0 20px;font:14px "Share Tech Mono",monospace}
+#dev .bar{width:220px;height:6px;border-radius:9px;background:#ffffff1f;overflow:hidden;margin:0 auto}
+#dev .bar i{display:block;height:100%;width:0;background:#ff6a4d}
+
+#toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px);transform:translateX(-50%);background:#000d;padding:8px 14px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#toast.show{opacity:1}
+video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="l">
+      <button class="icon" id="flashBtn" aria-label="Flash" aria-pressed="false">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>
+      </button>
+      <button class="tag" id="dblBtn" aria-pressed="false" aria-label="Double exposure">2×</button>
+    </div>
+    <div class="logo">GRAIN</div>
+    <div class="r">
+      <button class="icon" id="gearBtn" aria-label="Camera settings">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="18" cy="18" r="2.5"/></svg>
+      </button>
+      <button class="tag" id="dateBtn" aria-pressed="true">DATE</button>
+    </div>
+  </header>
+
+  <div id="wrap">
+    <div id="vf">
+      <canvas id="art"></canvas>
+      <div id="shot">
+        <canvas id="cv"></canvas>
+        <div id="ghost"></div>
+        <div id="badge"></div>
+        <div id="msg">
+          <p id="msgText">Starting camera…</p>
+          <button class="pill" id="takeBtn">Take a photo</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="films" role="toolbar" aria-label="Film"></div>
+
+  <div id="windRow">
+    <div id="wheel" role="button" tabindex="0" aria-label="Wind the film: swipe right"></div>
+    <span id="windLbl" aria-live="polite"></span>
+  </div>
+
+  <footer>
+    <button id="thumb" aria-label="Open your photos"></button>
+    <button id="shutter" aria-label="Take photo"><i></i></button>
+    <button id="flip" aria-label="Switch camera">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>
+    </button>
+  </footer>
+</div>
+
+<div id="viewer" role="dialog" aria-label="Your photos">
+  <div class="bar"><button id="closeV">Done</button><button id="delV">Delete</button><button id="saveV">Save</button></div>
+  <div id="big"><img id="bigImg" alt="Developed photo"></div>
+  <p id="hint">Tip: press and hold the photo to save it to Photos</p>
+  <div id="strip"></div>
+</div>
+
+<div id="sheet" role="dialog" aria-label="Camera settings">
+  <div class="panel">
+    <div class="sheetHead"><h2>Camera</h2><button id="closeS">Done</button></div>
+    <label class="row"><span><b>Shoot on a roll</b><small>24 shots. Wind the film after each one. You see them once the roll is developed.</small></span><input type="checkbox" class="sw" id="optRoll"></label>
+    <div class="row sub" id="rollRow"><span><b>Roll <span id="rollNo">1</span></b><small id="rollInfo">0 of 24 shot</small></span><button class="pill small" id="devNow">Develop now</button></div>
+    <label class="row"><span><b>Imperfect exposure</b><small>Some shots come out a bit dark and muddy, or bright and washed out, like a real point-and-shoot.</small></span><input type="checkbox" class="sw" id="optExpo"></label>
+    <label class="row"><span><b>Plastic lens</b><small>Soft, blurry corners, slightly bent lines and colour fringing.</small></span><input type="checkbox" class="sw" id="optLens"></label>
+    <div class="row col"><span><b>Border</b><small>A scanned-negative frame with sprocket holes and edge print. Instant film keeps its own frame.</small></span><div class="seg" id="optBorder"><button data-v="none">None</button><button data-v="scan">Film scan</button></div></div>
+    <div class="row col"><span><b>Date stamp year</b></span><div class="seg" id="optYear"><button data-v="now">This year</button><button data-v="88">'88</button><button data-v="95">'95</button><button data-v="98">'98</button><button data-v="03">'03</button></div></div>
+    <div class="row"><button class="link" id="importBtn">Develop a photo from your library</button></div>
+    <p class="note" id="storeNote">Photos stay in this browser on your phone until you delete them. Save the ones you love to Photos.</p>
+  </div>
+</div>
+
+<div id="dev" aria-live="polite"><div><h2 id="devTitle">Developing</h2><p id="devSub"></p><div class="bar"><i id="devBar"></i></div></div></div>
+<div id="blink"></div>
+<div id="flashScreen"></div>
+<div id="toast" role="status"></div>
+<video id="video" playsinline muted autoplay></video>
+<input type="file" id="camInput" accept="image/*" capture="environment" hidden>
+<input type="file" id="libInput" accept="image/*" hidden>
+
+<script>
+{
+/* ---------- Film recipes ----------
+   grain/gsz: grain strength and size · leak: light leaks and edge burn · hal: red halo round highlights
+   bloom: soft glow · ca: colour fringing · dust: specks and scratches · lens: how soft and bent the plastic lens is */
+const base={sat:1,con:1,bri:0,gain:[1,1,1],bias:[0,0,0],fade:0,roll:0,s:0,grain:.3,gsz:1,vig:.5,leak:0,hal:0,bloom:0,ca:0,dust:0,lens:1,mono:false,instant:false};
+const FILMS=[
+  {id:'sunny',name:'Sunny',iso:'200',color:'#f5b82e',sat:1.2,con:1.08,gain:[1.08,1.01,.84],bias:[.012,.006,-.008],fade:.025,roll:.035,s:.045,grain:.23,gsz:.95,vig:.58,leak:.22,hal:.28,bloom:.17,ca:.001,lens:.7},
+  {id:'vivid',name:'Vivid',iso:'100',color:'#2e9b62',sat:1.3,con:1.1,gain:[1.02,1,1.02],fade:.02,roll:.03,s:.05,grain:.22,gsz:.9,vig:.6,leak:.2,hal:.25,bloom:.15,ca:.001,lens:.7},
+  {id:'mono',name:'Mono',iso:'3200',color:'#d9d9d9',mono:true,con:1.24,fade:.015,roll:.02,s:.06,grain:.36,gsz:1.1,vig:.6,leak:.12,hal:.15,bloom:.17,dust:.15,lens:.7},
+  {id:'expired',name:'Expired',iso:"'99",color:'#c55479',sat:1.02,con:1.06,gain:[1.05,.97,1.04],bias:[.02,0,.028],fade:.06,roll:.05,s:.03,grain:.29,gsz:1.05,vig:.58,leak:.38,hal:.3,bloom:.2,ca:.0016,dust:.2,lens:.85},
+  {id:'instant',name:'Instant',iso:'600',color:'#ece6d6',sat:1.05,con:1.04,gain:[.99,1.01,1.03],bias:[.005,.012,.016],fade:.05,roll:.05,s:.025,grain:.2,gsz:.95,vig:.52,leak:.16,hal:.2,bloom:.2,ca:.0012,lens:.9,instant:true},
+  {id:'tungsten',name:'Tungsten',iso:'800',color:'#3a6cc4',sat:1.18,con:1.08,gain:[.88,1,1.14],bias:[0,.006,.022],fade:.025,roll:.03,s:.048,grain:.26,gsz:1,vig:.55,leak:.2,hal:.5,bloom:.17,ca:.001,lens:.7},
+].map(f=>({...base,...f}));
+const ROLL=24;
+
+const $=id=>document.getElementById(id);
+const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const load=(k,d)=>{try{return {...d,...JSON.parse(store.get(k)||'{}')}}catch{return {...d}}};
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+
+const S=load('grain.settings',{film:store.get('grain.film')||'sunny',date:store.get('grain.date')!=='off',year:'now',flash:false,double:false,roll:false,border:'none',expo:true,lens:true});
+const saveS=()=>store.set('grain.settings',JSON.stringify(S));
+const newTint=()=>{const r=()=>Math.random()*2-1;return {g:[1+r()*.03,1+r()*.03,1+r()*.03],b:[r()*.012,r()*.012,r()*.012]}};
+let roll=load('grain.roll',{n:1,shots:0,wound:true,film:null,tint:newTint()});
+const saveRoll=()=>store.set('grain.roll',JSON.stringify(roll));
+// Outside roll mode the colour quirk changes once a day
+const dayTint=(()=>{let s=[...new Date().toDateString()].reduce((a,c)=>(a*31+c.charCodeAt(0))%2147483646,7)+1;const r=()=>(s=s*16807%2147483647)/2147483647*2-1;r();r();return {g:[1+r()*.03,1+r()*.03,1+r()*.03],b:[r()*.012,r()*.012,r()*.012]}})();
+
+let film=FILMS.find(f=>f.id===S.film)||FILMS[0];
+let front=false,torch=false,busy=false,stream=null,track=null,live=false,pending=null;
+const video=$('video'),cv=$('cv'),vf=$('vf');
+
+/* ---------- Saved photos (IndexedDB, with an in-memory fallback) ---------- */
+const idb={p:null,
+  open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('grain',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
+  async run(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos',mode),q=fn(t.objectStore('photos'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error)})},
+  all(){return this.run('readonly',s=>s.getAll())},add(p){return this.run('readwrite',s=>s.add(p))},
+  put(p){return this.run('readwrite',s=>s.put(p))},del(id){return this.run('readwrite',s=>s.delete(id))}};
+const photos={list:[],mem:false,urls:new Map(),
+  async init(){try{this.list=await idb.all()}catch{this.mem=true;this.list=[]}},
+  async add(p){if(!this.mem){try{p.id=await idb.add(p)}catch{this.mem=true}}if(this.mem)p.id='m'+Date.now()+Math.random();this.list.push(p)},
+  async update(p){if(!this.mem){try{await idb.put(p)}catch{}}},
+  async remove(p){if(!this.mem){try{await idb.del(p.id)}catch{}}this.list=this.list.filter(x=>x!==p);const u=this.urls.get(p.id);if(u){URL.revokeObjectURL(u);this.urls.delete(p.id)}},
+  url(p){let u=this.urls.get(p.id);if(!u){u=URL.createObjectURL(p.blob);this.urls.set(p.id,u)}return u},
+  developed(){return this.list.filter(p=>p.developed).sort((a,b)=>b.time-a.time)}};
+
+/* ---------- WebGL film pipeline ---------- */
+const gl=cv.getContext('webgl',{preserveDrawingBuffer:true,antialias:false,premultipliedAlpha:false});
+const VS=`attribute vec2 p;varying vec2 v;void main(){v=p*.5+.5;gl_Position=vec4(p,0.,1.);}`;
+const FS=`precision highp float;
+varying vec2 v;
+uniform sampler2D img,curve,stampTex;
+uniform vec4 crop,stampRect;
+uniform vec2 res,leakPos;
+uniform float mirror,sat,con,bri,mono,vig,grain,leak,seed,gsize,hal,bloom,ca,dust,dseed,edge,flash,ev,soft,distort,stampOn;
+uniform vec3 gain,bias;
+const vec3 LUM=vec3(.2126,.7152,.0722);
+float hash(vec2 p,float s){vec3 q=fract(vec3(mod(p,4096.).xyx)*.1031+s*.713);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float vnoise(vec2 p,float s){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i,s),hash(i+vec2(1.,0.),s),f.x),mix(hash(i+vec2(0.,1.),s),hash(i+vec2(1.,1.),s),f.x),f.y);}
+vec3 src(vec2 t){t=clamp(t,0.,1.);if(mirror>.5)t.x=1.-t.x;return texture2D(img,crop.xy+t*crop.zw).rgb;}
+vec3 lensTap(vec2 t,vec2 dc){return vec3(src(t+dc).r,src(t).g,src(t-dc).b);}
+vec3 shoulder(vec3 x){return min(x,.75)+.25*(1.-exp(-max(x-.75,0.)*4.));}
+void main(){
+  vec2 px=v*res; float m=max(res.x,res.y);
+  vec2 d=(v-.5)*res/m;
+  float r2=dot(d,d)*4.;
+
+  // plastic lens: bulging lines, blur that grows towards the corners, colour fringing
+  vec2 t=.5+(v-.5)*(1.+distort*r2)/(1.+distort*1.6);
+  vec2 dc=(t-.5)*ca*4.;
+  float br=soft*(.0007+.0055*r2)*m;
+  vec3 c=lensTap(t,dc)*.25;
+  for(int i=0;i<6;i++){float a=float(i)*1.0472+.4;c+=lensTap(t+vec2(cos(a),sin(a))*br/res,dc)*.125;}
+
+  // light spilling around bright areas
+  vec3 glow=vec3(0.);
+  for(int i=0;i<16;i++){
+    float fi=float(i);
+    float r=(.2+.8*sqrt(fi/15.))*.025*m;
+    vec3 s=src(t+vec2(cos(fi*2.39996),sin(fi*2.39996))*r/res);
+    glow+=s*smoothstep(.55,1.,dot(s,LUM));
+  }
+  glow/=16.;
+
+  // exposure, and the on-camera flash: bright flat subject, background falling into darkness
+  float fl=flash*(1.-smoothstep(.05,.9,length(d*vec2(1.,.8))*2.));
+  float expo=exp2(ev)*mix(1.,.35,flash)*(1.+fl*3.3);
+  c=shoulder(c*expo*mix(vec3(1.),vec3(.97,1.,1.05),fl));
+  glow*=expo;
+
+  // colour grade + faded tone curve
+  float l=dot(c,LUM);
+  c=mix(vec3(l),c,mono>.5?0.:sat*(1.-clamp(ev,0.,1.)*.3));
+  c=(c-.5)*con+.5+bri;
+  c=clamp(c*gain+bias,0.,1.);
+  c=vec3(texture2D(curve,vec2(c.r,.5)).r,texture2D(curve,vec2(c.g,.5)).r,texture2D(curve,vec2(c.b,.5)).r);
+
+  // underexposed film: muddy, slightly green shadows
+  float under=clamp(-ev,0.,1.5);
+  vec3 mud=mono>.5?c+.035:c*vec3(.94,1.02,.98)+vec3(.015,.035,.025);
+  c=mix(c,mud,under*.6*(1.-dot(c,LUM)));
+
+  // halation (red-orange halo) + bloom (soft warm glow)
+  float gLum=dot(glow,LUM);
+  vec3 halCol=mono>.5?vec3(1.):vec3(1.,.3,.1);
+  vec3 bloomCol=mono>.5?vec3(gLum):glow*vec3(1.,.93,.82);
+  vec3 L=hal*2.2*gLum*halCol+bloom*1.6*bloomCol;
+
+  // light leak: a big warm flare plus a burnt strip along one edge of the film
+  vec3 flareCol=mono>.5?vec3(.9):vec3(1.,.38,.08);
+  float fd=clamp(1.-distance(px,leakPos*res)/(m*.8),0.,1.);
+  L+=leak*1.4*fd*fd*(3.-2.*fd)*flareCol;
+  float ex=edge<.5?v.x:edge<1.5?1.-v.x:edge<2.5?v.y:1.-v.y;
+  float along=edge<1.5?v.y:v.x;
+  float span=edge<1.5?res.x:res.y;
+  float wob=vnoise(vec2(along*4.,edge*7.+dseed*13.),3.1);
+  float burn=leak*1.5*exp(-ex*span/(m*(.06+.18*wob)))*(.6+1.1*wob);
+  vec3 burnCol=mono>.5?vec3(1.):mix(vec3(1.,.88,.55),vec3(1.,.18,.02),clamp(ex*span/(m*.06),0.,1.));
+  L+=burn*burnCol;
+  c=1.-(1.-c)*(1.-clamp(L,0.,1.));
+
+  // vignette, heavier through the plastic lens
+  float vd=length(px-res*.5)/(m*.62);
+  c*=1.-min(1.,vig*(1.+distort*3.))*smoothstep(.3,1.15,vd);
+
+  // date imprint, exposed onto the film from behind: not through the lens, so no vignette, but grain on top
+  if(stampOn>.5){
+    vec2 sp=(v-stampRect.xy)/stampRect.zw;
+    if(sp.x>0.&&sp.y>0.&&sp.x<1.&&sp.y<1.){
+      vec4 s=texture2D(stampTex,sp);
+      vec3 sc=s.rgb*s.a; if(mono>.5) sc=vec3(dot(sc,LUM)*1.5);
+      c=1.-(1.-c)*(1.-clamp(sc,0.,1.));
+    }
+  }
+
+  // dust specks and a fine scratch
+  if(dust>0.){
+    float ds=m*.012; vec2 q=px/ds, ci=floor(q), f=fract(q);
+    if(hash(ci,dseed)>1.-.012*dust){
+      vec2 ctr=vec2(hash(ci+3.1,dseed),hash(ci+7.7,dseed))*.6+.2;
+      float rad=.06+.14*hash(ci+1.3,dseed);
+      c=mix(c,vec3(.93,.91,.87),.85*smoothstep(rad,rad*.3,length(f-ctr)));
+    }
+    float sx=.15+.7*hash(vec2(dseed*97.,5.),.7);
+    float line=exp(-abs(v.x-sx+.004*sin(v.y*9.+dseed*20.))*res.x/1.3);
+    c+=line*dust*.3*step(.45,vnoise(vec2(v.y*6.,dseed*31.),5.3));
+  }
+
+  // film grain: clumpy, a touch of colour, strongest in the midtones, heavier when underexposed
+  float n=(vnoise(px/gsize,seed)-.5)*1.6+(hash(px,seed+.37)-.5)*.6;
+  vec3 nc=vec3(n);
+  if(mono<.5) nc+=(vec3(hash(px+.5,seed+1.1),hash(px+1.5,seed+2.3),hash(px+2.5,seed+3.7))-.5)*.35;
+  c+=nc*grain*(1.+under*.45)*.5*(.3+2.8*c*(1.-c));
+
+  gl_FragColor=vec4(clamp(c,0.,1.),1.);
+}`;
+function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s}
+const prog=gl.createProgram();
+gl.attachShader(prog,sh(gl.VERTEX_SHADER,VS));
+gl.attachShader(prog,sh(gl.FRAGMENT_SHADER,FS));
+gl.linkProgram(prog);gl.useProgram(prog);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+const pLoc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,2,gl.FLOAT,false,0,0);
+const U={};
+for(const n of ['img','curve','stampTex','crop','stampRect','res','leakPos','mirror','sat','con','bri','mono','vig','grain','leak','seed','gsize','hal','bloom','ca','dust','dseed','edge','flash','ev','soft','distort','stampOn','gain','bias'])U[n]=gl.getUniformLocation(prog,n);
+const u=(n,...a)=>gl['uniform'+a.length+'f'](U[n],...a);
+function makeTex(unit){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);for(const [k,val] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,val);return t}
+const imgTex=makeTex(0),curveTex=makeTex(1),stampTex=makeTex(2);
+gl.uniform1i(U.img,0);gl.uniform1i(U.curve,1);gl.uniform1i(U.stampTex,2);
+gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+
+// Faded tone curve as a 256-entry lookup table (smooth Catmull-Rom through 5 points)
+function setCurve(f){
+  const lo=f.fade,range=1-f.fade-f.roll;
+  const ys=[0,.25-f.s,.5,.75+f.s,1].map(b=>lo+b*range);
+  const P=[ys[0],...ys,ys[4]],data=new Uint8Array(256);
+  for(let i=0;i<256;i++){
+    const x=i/255*4,k=Math.min(3,Math.floor(x)),t=x-k,[p0,p1,p2,p3]=[P[k],P[k+1],P[k+2],P[k+3]];
+    const y=.5*((2*p1)+(-p0+p2)*t+(2*p0-5*p1+4*p2-p3)*t*t+(-p0+3*p1-3*p2+p3)*t*t*t);
+    data[i]=Math.round(Math.min(1,Math.max(0,y))*255);
+  }
+  gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,curveTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.LUMINANCE,256,1,0,gl.LUMINANCE,gl.UNSIGNED_BYTE,data);
+}
+
+/* ---------- Date stamp: blocky segmented digits with a red glow ---------- */
+const dateText=()=>{const d=new Date(),p=n=>String(n).padStart(2,'0');const y=S.year==='now'?String(d.getFullYear()).slice(2):S.year;return `${p(d.getMonth()+1)} ${p(d.getDate())} '${y}`};
+const SEG={0:'abcdef',1:'bc',2:'abdeg',3:'abcdg',4:'bcfg',5:'acdfg',6:'acdefg',7:'abc',8:'abcdefg',9:'abcdfg'};
+function glyphs(text,h){
+  const t=h*.13,w=h*.5,gap=h*.24,m=h/2,rects=[];let x=0;
+  for(const ch of text){
+    if(ch===' '){x+=h*.3;continue}
+    if(ch==="'"){rects.push([x,0,t,h*.3]);x+=t+gap*.8;continue}
+    const s=SEG[ch];if(!s){x+=w+gap;continue}
+    const R={a:[x+t*.6,0,w-t*1.2,t],g:[x+t*.6,m-t/2,w-t*1.2,t],d:[x+t*.6,h-t,w-t*1.2,t],
+      f:[x,t*.6,t,m-t*1.1],b:[x+w-t,t*.6,t,m-t*1.1],e:[x,m+t*.5,t,m-t*1.1],c:[x+w-t,m+t*.5,t,m-t*1.1]};
+    for(const k of s)rects.push(R[k]);
+    x+=w+gap;
+  }
+  return {w:x-gap,rects};
+}
+const stampCv=document.createElement('canvas');let stampKey='',stampMeta=null;
+function paintStamp(text,h){
+  const G=glyphs(text,h),pad=Math.ceil(h*.75),slant=h*.12;
+  stampCv.width=Math.ceil(G.w+pad*2+slant);stampCv.height=Math.ceil(h+pad*2);
+  const x=stampCv.getContext('2d');
+  const pass=(color,blur,shadow,alpha)=>{
+    x.save();x.setTransform(1,0,-.12,1,.12*(pad+h),0);x.globalAlpha=alpha;x.fillStyle=color;x.shadowColor=shadow;x.shadowBlur=blur;
+    for(const r of G.rects)x.fillRect(pad+r[0],pad+r[1],r[2],r[3]);x.restore()};
+  x.clearRect(0,0,stampCv.width,stampCv.height);
+  pass('#ff4a00',h*.6,'rgba(255,60,0,1)',.7);
+  pass('#ff9a2e',h*.15,'rgba(255,120,30,1)',1);
+  pass('#ffd08a',0,'transparent',.45);
+  return {cw:stampCv.width,ch:stampCv.height,pad,gw:G.w+slant};
+}
+function stampFor(W,H){
+  const h=Math.max(7,Math.round(W*.046)),text=dateText(),key=text+h;
+  if(key!==stampKey){stampKey=key;stampMeta=paintStamp(text,h);gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,stampTex);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,stampCv)}
+  const {cw,ch,pad,gw}=stampMeta;
+  return [(W*.965-pad-gw)/W,(H*.03-pad)/H,cw/W,ch/H];
+}
+
+// Draw `src` through the film into cv at outW x outH, cropping to fit.
+function render(src,sw,sh,outW,outH,{mirror=false,leakPos=[.95,.95],edge=1,dseed=(FILMS.indexOf(film)+1)*.137,seed=Math.random(),ev=0}={}){
+  if(cv.width!==outW||cv.height!==outH){cv.width=outW;cv.height=outH}
+  gl.viewport(0,0,outW,outH);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
+  const ar=outW/outH,sa=sw/sh;let cw=1,ch=1;if(sa>ar)cw=ar/sa;else ch=sa/ar;
+  const f=film,T=f.mono?{g:[1,1,1],b:[0,0,0]}:S.roll?roll.tint:dayTint,lensOn=S.lens?1:0;
+  u('crop',(1-cw)/2,(1-ch)/2,cw,ch);u('res',outW,outH);u('leakPos',...leakPos);u('mirror',mirror?1:0);
+  u('sat',f.sat);u('con',f.con);u('bri',f.bri);u('mono',f.mono?1:0);u('vig',f.vig);
+  u('grain',f.grain);u('gsize',Math.max(1,outW/700)*f.gsz);u('seed',seed);
+  u('leak',f.leak);u('hal',f.hal);u('bloom',f.bloom);u('dust',f.dust);u('dseed',dseed);u('edge',edge);
+  u('ca',f.ca*lensOn);u('soft',f.lens*lensOn);u('distort',.06*f.lens*lensOn);
+  u('flash',S.flash?1:0);u('ev',ev);
+  u('gain',f.gain[0]*T.g[0],f.gain[1]*T.g[1],f.gain[2]*T.g[2]);u('bias',f.bias[0]+T.b[0],f.bias[1]+T.b[1],f.bias[2]+T.b[2]);
+  if(S.date){u('stampRect',...stampFor(outW,outH));u('stampOn',1)}else u('stampOn',0);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+}
+
+/* ---------- Borders ---------- */
+// Border sizes for a photo of W x H
+function geo(W,H){
+  if(film.instant)return {l:W*.06,r:W*.06,t:W*.06,b:W*.26};
+  if(S.border!=='scan')return {l:0,r:0,t:0,b:0};
+  const s=Math.min(W,H),a=s*.16,b=s*.05;
+  return H>=W?{l:a,r:a,t:b,b:b}:{l:b,r:b,t:a,b:a};
+}
+function rr(x,a,b,w,h,r){x.beginPath();if(x.roundRect)x.roundRect(a,b,w,h,r);else x.rect(a,b,w,h);x.fill()}
+// Scanned 35mm negative: black rebate, sprocket holes, orange edge print
+function drawScan(x,cw,ch,R,n){
+  x.save();
+  if(R.w>R.h){x.translate(0,ch);x.rotate(-Math.PI/2);R={x:ch-R.y-R.h,y:R.x,w:R.h,h:R.w};[cw,ch]=[ch,cw]}
+  x.fillStyle='#0d0b0a';x.fillRect(0,0,cw,ch);
+  const side=R.x,pitch=R.h/7.6,hw=side*.34,hh=pitch*.55,ox=side*.1;
+  x.fillStyle='#ece6d8';
+  let y0=R.y+(pitch-hh)/2;while(y0>-hh)y0-=pitch;
+  for(const hx of [ox,cw-ox-hw])for(let y=y0;y<ch;y+=pitch)rr(x,hx,y,hw,hh,hw*.22);
+  const fs=side*.19;
+  x.fillStyle='rgba(240,160,60,.85)';x.font=`${fs}px "Share Tech Mono", ui-monospace, monospace`;
+  const lab=(t,cx,y)=>{x.save();x.translate(cx-fs*.36,y);x.rotate(Math.PI/2);x.fillText(t,0,0);x.restore()};
+  const rc=(R.x+R.w+cw-ox-hw)/2,lc=(ox+hw+R.x)/2;
+  lab(`GRAIN ${film.iso}`,rc,R.y+R.h*.06);lab(`▸ ${n}`,rc,R.y+R.h*.55);lab(`${n}A`,rc,R.y+R.h*.82);lab(`${n}`,lc,R.y+R.h*.3);
+  x.restore();
+}
+const nextFrame=()=>S.roll?roll.shots+1:(photos.list.length%36)+1;
+
+/* ---------- UI ---------- */
+function layout(){
+  const ph=film.instant?1:4/3,G=geo(1,ph),r=$('wrap').getBoundingClientRect();
+  const ar=(1+G.l+G.r)/(ph+G.t+G.b);
+  let w=r.width,h=w/ar;if(h>r.height){h=r.height;w=h*ar}
+  const P=w/(1+G.l+G.r);
+  Object.assign(vf.style,{width:w+'px',height:h+'px',padding:`${G.t*P}px ${G.r*P}px ${G.b*P}px ${G.l*P}px`});
+  vf.className=film.instant?'instant':S.border==='scan'?'scan':'';
+  const art=$('art'),dpr=Math.min(2,devicePixelRatio||1);
+  art.width=Math.round(w*dpr);art.height=Math.round(h*dpr);
+  const x=art.getContext('2d');x.clearRect(0,0,art.width,art.height);
+  if(vf.className==='scan')drawScan(x,art.width,art.height,{x:G.l*P*dpr,y:G.t*P*dpr,w:P*dpr,h:P*ph*dpr},nextFrame());
+}
+const needWind=()=>S.roll&&!roll.wound&&!pending;
+function updateUI(){
+  document.body.classList.toggle('roll',S.roll);
+  $('badge').textContent=`${film.name.toUpperCase()} ${film.iso}`+(S.roll?` · ${String(roll.shots).padStart(2,'0')}/${ROLL}`:'');
+  for(const [id,on] of [['dateBtn',S.date],['flashBtn',S.flash],['dblBtn',S.double]]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on)}
+  $('dblBtn').classList.toggle('pending',!!pending);
+  $('flip').style.visibility=live?'visible':'hidden';
+  const locked=S.roll&&roll.shots>0;
+  document.querySelectorAll('.film').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.id===film.id);b.classList.toggle('locked',locked&&b.dataset.id!==film.id)});
+  const w=needWind();
+  $('shutter').classList.toggle('locked',w);
+  $('wheel').classList.toggle('done',!w);
+  $('windLbl').textContent=w?'Swipe to wind ›':pending?'Second exposure':'Ready';
+  $('windLbl').classList.toggle('need',w);
+  layout();
+  if(!live&&!busy)drawIdle();
+}
+$('films').innerHTML=FILMS.map(f=>`<button class="film" data-id="${f.id}" aria-pressed="false"><div class="can" style="background:${f.color}">${f.iso}</div><span>${f.name}</span></button>`).join('');
+$('films').addEventListener('click',e=>{
+  const b=e.target.closest('.film');if(!b||b.dataset.id===film.id)return;
+  if(S.roll&&roll.shots>0)return toast('Finish or develop this roll to change film');
+  film=FILMS.find(f=>f.id===b.dataset.id);S.film=film.id;saveS();
+  setCurve(film);updateUI();buzz();b.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
+});
+$('dateBtn').onclick=()=>{S.date=!S.date;saveS();updateUI()};
+$('flashBtn').onclick=()=>{S.flash=!S.flash;saveS();updateUI();toast(S.flash?'Flash on':'Flash off')};
+$('dblBtn').onclick=()=>{
+  S.double=!S.double;if(!S.double&&pending){pending=null;$('ghost').replaceChildren()}
+  saveS();updateUI();toast(S.double?'Double exposure: next two shots on one frame':'Double exposure off');
+};
+$('flip').onclick=()=>{front=!front;startCamera()};
+addEventListener('resize',layout);
+
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
+function buzz(){try{navigator.vibrate?.(10)}catch{}}
+// Mechanical sounds, synthesised
+let actx;
+function snd(len=.09,gain=.35,decay=18){
+  try{
+    actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+    const n=Math.floor(actx.sampleRate*len),b=actx.createBuffer(1,n,actx.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<n;i++){const t=i/n;d[i]=(Math.random()*2-1)*Math.exp(-t*decay)*(t<.45?1:.6)+(i>n*.45&&i<n*.5?(Math.random()*2-1)*.8:0)}
+    const s=actx.createBufferSource(),g=actx.createGain();g.gain.value=gain;s.buffer=b;s.connect(g).connect(actx.destination);s.start();
+  }catch{}
+}
+
+/* ---------- Wind wheel ---------- */
+let windX=null,windAcc=0,ribs=0;
+const wheel=$('wheel');
+function advance(dx){
+  if(!needWind())return;
+  const before=Math.floor(windAcc/24);windAcc+=dx;ribs+=dx;wheel.style.backgroundPosition=`${ribs}px 0`;
+  if(Math.floor(windAcc/24)>before){snd(.02,.25,40);buzz()}
+  if(windAcc>=150){windAcc=0;roll.wound=true;saveRoll();snd(.05,.35,25);updateUI()}
+}
+wheel.addEventListener('pointerdown',e=>{if(!needWind())return;wheel.setPointerCapture(e.pointerId);windX=e.clientX});
+wheel.addEventListener('pointermove',e=>{if(windX==null)return;const dx=e.clientX-windX;windX=e.clientX;if(dx>0)advance(dx)});
+for(const ev of ['pointerup','pointercancel'])wheel.addEventListener(ev,()=>{windX=null});
+wheel.addEventListener('keydown',e=>{if(['Enter',' ','ArrowRight'].includes(e.key)){e.preventDefault();advance(50)}});
+function nudge(){wheel.classList.remove('nudge');void wheel.offsetWidth;wheel.classList.add('nudge')}
+
+/* ---------- Camera ---------- */
+async function startCamera(){
+  stopCamera();
+  $('msgText').textContent='Starting camera…';$('msg').classList.add('show');$('takeBtn').hidden=true;
+  try{
+    if(!navigator.mediaDevices?.getUserMedia)throw new Error('no camera api');
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:front?'user':'environment',width:{ideal:1920},height:{ideal:1440}}});
+    video.srcObject=stream;await video.play();
+    track=stream.getVideoTracks()[0];torch=!!(track.getCapabilities?.().torch);
+    live=true;$('msg').classList.remove('show');
+  }catch(err){
+    live=false;
+    $('msgText').textContent=err?.name==='NotAllowedError'
+      ?'Camera access was blocked. Allow it in Settings → Safari → Camera, or take a photo below.'
+      :'Live viewfinder isn’t available here. Take a photo and Grain will develop it.';
+    $('takeBtn').hidden=false;$('msg').classList.add('show');
+  }
+  updateUI();
+}
+function stopCamera(){stream?.getTracks().forEach(t=>t.stop());stream=null;track=null;live=false}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else startCamera()});
+
+function previewSize(){const r=$('shot').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);const w=Math.round(Math.min(900,Math.max(240,r.width*dpr)));return film.instant?[w,w]:[w,Math.round(w*4/3)]}
+let lastFrame=0;
+function tick(now){
+  if(live&&!busy&&video.readyState>=2&&video.videoWidth&&now-lastFrame>30){
+    lastFrame=now;const [w,h]=previewSize();
+    render(video,video.videoWidth,video.videoHeight,w,h,{mirror:front});
+  }
+  requestAnimationFrame(tick);
+}
+const idleCv=(()=>{const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,8,8);g.addColorStop(0,'#2a2622');g.addColorStop(1,'#0c0b0a');x.fillStyle=g;x.fillRect(0,0,8,8);return c})();
+function drawIdle(){const [w,h]=previewSize();render(idleCv,8,8,w,h,{seed:.5})}
+
+/* ---------- Taking and developing ---------- */
+// Final photo size: cropped to the film's shape, at most 2000px like a lab scan
+function photoSize(sw,sh,keepAspect){
+  let W,H;
+  if(film.instant){W=H=Math.min(sw,sh)}else if(keepAspect){W=sw;H=sh}else if(sw/sh>3/4){H=sh;W=sh*3/4}else{W=sw;H=sw*4/3}
+  const k=Math.min(1,(film.instant?1600:2000)/Math.max(W,H));
+  return [Math.max(1,Math.round(W*k)),Math.max(1,Math.round(H*k))];
+}
+function rawFrame(src,sw,sh,mirror,keepAspect){
+  const [W,H]=photoSize(sw,sh,keepAspect),ar=W/H;
+  let cw=sw,ch=sh;if(sw/sh>ar)cw=sh*ar;else ch=sw/ar;
+  const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+  if(mirror){x.translate(W,0);x.scale(-1,1)}
+  x.drawImage(src,(sw-cw)/2,(sh-ch)/2,cw,ch,0,0,W,H);
+  return c;
+}
+// Two exposures on one frame: light adds up
+function combine(a,b){
+  const c=document.createElement('canvas');c.width=a.width;c.height=a.height;const x=c.getContext('2d');
+  x.fillStyle='#000';x.fillRect(0,0,c.width,c.height);
+  x.globalAlpha=.62;x.drawImage(b,0,0,c.width,c.height);x.globalCompositeOperation='lighter';x.drawImage(a,0,0);
+  return c;
+}
+const gauss=()=>Math.sqrt(-2*Math.log(1-Math.random()))*Math.cos(2*Math.PI*Math.random());
+function pickEV(){if(!S.expo)return 0;let e=gauss()*.5-.1;if(S.flash)e*=.5;return Math.max(-1.4,Math.min(1,e))}
+
+function develop(raw,{ev=0,frameNo=1}={}){
+  const W=raw.width,H=raw.height;
+  const k=[[1,1],[0,1],[1,0],[0,.5]][Math.floor(Math.random()*4)];
+  render(raw,W,H,W,H,{leakPos:[k[0],k[1]+(k[1]>.5?-1:1)*Math.random()*.3],edge:Math.floor(Math.random()*4),dseed:Math.random(),ev});
+  const G=geo(W,H),L=Math.round(G.l),R=Math.round(G.r),T=Math.round(G.t),B=Math.round(G.b);
+  const out=document.createElement('canvas');out.width=W+L+R;out.height=H+T+B;
+  const x=out.getContext('2d');
+  if(film.instant){x.fillStyle='#f2efe6';x.fillRect(0,0,out.width,out.height)}
+  else if(S.border==='scan')drawScan(x,out.width,out.height,{x:L,y:T,w:W,h:H},frameNo);
+  x.drawImage(cv,L,T);
+  return out;
+}
+
+async function keep(canvas,{toRoll,frame}){
+  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.9));
+  if(!blob){toast('Could not develop that photo');return}
+  await photos.add({blob,time:Date.now(),film:film.id,developed:!toRoll,roll:toRoll?roll.n:0,frame});
+  if(toRoll){
+    roll.shots++;roll.wound=false;roll.film=film.id;saveRoll();updateUI();
+    const left=ROLL-roll.shots;
+    if(left<=0){toast('Roll finished!');await sleep(800);await developRoll()}
+    else toast(`${left} shot${left>1?'s':''} left · wind the film`);
+  }else{refreshThumb();updateUI();toast('Developed · tap the thumbnail to see it')}
+}
+
+async function exposeLive(){
+  snd();buzz();
+  if(S.flash&&front){$('flashScreen').classList.add('on');await sleep(280)}
+  const useTorch=S.flash&&!front&&torch;
+  if(useTorch){try{await track.applyConstraints({advanced:[{torch:true}]});await sleep(450)}catch{}}
+  $('blink').classList.add('on');
+  const raw=rawFrame(video,video.videoWidth,video.videoHeight,front,false);
+  requestAnimationFrame(()=>$('blink').classList.remove('on'));
+  $('flashScreen').classList.remove('on');
+  if(useTorch){try{await track.applyConstraints({advanced:[{torch:false}]})}catch{}}
+  return raw;
+}
+function pickFile(input){return new Promise(res=>{
+  const done=f=>{input.onchange=input.oncancel=null;input.value='';res(f)};
+  input.onchange=()=>done(input.files[0]||null);input.oncancel=()=>done(null);input.click()})}
+async function fileToRaw(file,keepAspect){
+  const url=URL.createObjectURL(file);
+  try{const img=new Image();img.src=url;await img.decode();return rawFrame(img,img.naturalWidth,img.naturalHeight,false,keepAspect)}
+  finally{URL.revokeObjectURL(url)}
+}
+
+async function shoot(){
+  if(busy)return;
+  if(needWind()){toast('Wind the film first');nudge();return}
+  let file=null;
+  if(!live){file=await pickFile($('camInput'));if(!file)return}
+  busy=true;$('shutter').classList.add('busy');
+  try{
+    let raw=live?await exposeLive():await fileToRaw(file,false);
+    if(S.double){
+      if(!pending){pending=raw;$('ghost').replaceChildren(raw);toast('First exposure done · take the second');return}
+      raw=combine(pending,raw);pending=null;$('ghost').replaceChildren();
+    }
+    const frame=nextFrame();
+    await keep(develop(raw,{ev:pickEV(),frameNo:frame}),{toRoll:S.roll,frame});
+  }catch(e){console.error(e);toast('Something went wrong, try again')}
+  finally{busy=false;$('shutter').classList.remove('busy');updateUI()}
+}
+$('shutter').onclick=shoot;
+$('takeBtn').onclick=shoot;
+
+async function importPhoto(){
+  closeSheet();
+  const f=await pickFile($('libInput'));if(!f)return;
+  busy=true;$('shutter').classList.add('busy');
+  try{const raw=await fileToRaw(f,true);await keep(develop(raw,{ev:0,frameNo:nextFrame()}),{toRoll:false,frame:0});openViewer(0)}
+  catch{toast('Could not open that photo')}
+  finally{busy=false;$('shutter').classList.remove('busy');updateUI()}
+}
+
+async function developRoll(){
+  const mine=photos.list.filter(p=>!p.developed);
+  if(!mine.length)return;
+  $('devTitle').textContent=`Developing roll ${roll.n}`;
+  $('devSub').textContent=`${mine.length} photo${mine.length>1?'s':''}`;
+  const bar=$('devBar');bar.style.transition='none';bar.style.width='0';
+  $('dev').classList.add('show');
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{bar.style.transition='width 2.6s linear';bar.style.width='100%'}));
+  for(const p of mine){p.developed=true;await photos.update(p)}
+  await sleep(2800);
+  roll={n:roll.n+1,shots:0,wound:true,film:null,tint:newTint()};saveRoll();
+  $('dev').classList.remove('show');
+  refreshThumb();updateUI();openViewer(0);
+}
+
+/* ---------- Viewer ---------- */
+let viewList=[],cur=0,delArm=false,delT;
+function refreshThumb(){const p=photos.developed()[0];$('thumb').style.backgroundImage=p?`url(${photos.url(p)})`:''}
+function openViewer(i=0){
+  viewList=photos.developed();
+  if(!viewList.length)return toast(S.roll&&roll.shots?`Nothing developed yet · ${roll.shots} on this roll`:'No photos yet');
+  cur=Math.min(i,viewList.length-1);$('viewer').classList.add('show');showCur();
+}
+function showCur(){
+  $('bigImg').src=photos.url(viewList[cur]);
+  $('strip').innerHTML=viewList.map((q,j)=>`<button data-i="${j}" class="${j===cur?'cur':''}" style="background-image:url(${photos.url(q)})" aria-label="Photo ${j+1}"></button>`).join('');
+  $('strip').children[cur]?.scrollIntoView({inline:'center',block:'nearest'});
+  delArm=false;$('delV').textContent='Delete';
+}
+$('thumb').onclick=()=>openViewer(0);
+$('closeV').onclick=()=>$('viewer').classList.remove('show');
+$('strip').onclick=e=>{const b=e.target.closest('button');if(b){cur=+b.dataset.i;showCur()}};
+addEventListener('keydown',e=>{
+  if(!$('viewer').classList.contains('show'))return;
+  if(e.key==='ArrowRight'&&cur<viewList.length-1){cur++;showCur()}
+  if(e.key==='ArrowLeft'&&cur>0){cur--;showCur()}
+  if(e.key==='Escape')$('viewer').classList.remove('show');
+});
+$('delV').onclick=async()=>{
+  if(!delArm){delArm=true;$('delV').textContent='Delete?';clearTimeout(delT);delT=setTimeout(()=>{delArm=false;$('delV').textContent='Delete'},3000);return}
+  await photos.remove(viewList[cur]);refreshThumb();updateUI();
+  viewList=photos.developed();
+  if(!viewList.length){$('viewer').classList.remove('show');return}
+  cur=Math.min(cur,viewList.length-1);showCur();
+};
+$('saveV').onclick=async()=>{
+  const p=viewList[cur],name=`grain-${p.time}.jpg`,file=new File([p.blob],name,{type:'image/jpeg'});
+  try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}
+  catch(e){if(e?.name==='AbortError')return}
+  const dl=await (window.claude?.use?.('downloads')||Promise.resolve(null)).catch(()=>null);
+  if(dl){try{await dl.save({filename:name,data:p.blob});return}catch(e){if(e?.code==='declined'||e?.code==='rate_limited')return}}
+  try{const a=document.createElement('a');a.href=photos.url(p);a.download=name;document.body.appendChild(a);a.click();a.remove()}catch{}
+  toast('Press and hold the photo to save it');
+};
+
+/* ---------- Settings ---------- */
+const seg=(id,val)=>$(id).querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===val));
+function syncSheet(){
+  $('optRoll').checked=S.roll;$('optExpo').checked=S.expo;$('optLens').checked=S.lens;
+  seg('optBorder',S.border);seg('optYear',S.year);
+  $('rollRow').hidden=!S.roll;$('rollNo').textContent=roll.n;$('rollInfo').textContent=`${roll.shots} of ${ROLL} shot`;$('devNow').disabled=!roll.shots;
+  $('storeNote').textContent=photos.mem
+    ?'Photos can’t be stored in this browser, so they disappear when you close Grain. Save the ones you love to Photos.'
+    :'Photos stay in this browser on your phone until you delete them. Save the ones you love to Photos.';
+}
+function closeSheet(){$('sheet').classList.remove('show')}
+$('gearBtn').onclick=()=>{syncSheet();$('sheet').classList.add('show')};
+$('closeS').onclick=closeSheet;
+$('sheet').onclick=e=>{if(e.target===$('sheet'))closeSheet()};
+$('optRoll').onchange=async e=>{
+  S.roll=e.target.checked;saveS();
+  if(!S.roll&&roll.shots){closeSheet();await developRoll()}
+  if(S.roll){roll.wound=true;saveRoll()}
+  updateUI();syncSheet();
+};
+$('optExpo').onchange=e=>{S.expo=e.target.checked;saveS()};
+$('optLens').onchange=e=>{S.lens=e.target.checked;saveS();updateUI()};
+$('optBorder').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.border=b.dataset.v;saveS();seg('optBorder',S.border);updateUI()};
+$('optYear').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.year=b.dataset.v;saveS();seg('optYear',S.year);updateUI()};
+$('devNow').onclick=()=>{closeSheet();developRoll()};
+$('importBtn').onclick=importPhoto;
+
+/* ---------- Go ---------- */
+setCurve(film);updateUI();
+(async()=>{
+  await photos.init();
+  const und=photos.list.filter(p=>!p.developed);
+  if(!S.roll){for(const p of und){p.developed=true;photos.update(p)}}
+  else{roll.shots=und.length;if(!roll.shots)roll.wound=true;saveRoll()}
+  if(S.roll&&roll.shots&&roll.film){film=FILMS.find(f=>f.id===roll.film)||film;setCurve(film)}
+  refreshThumb();updateUI();
+})();
+document.fonts?.load('20px "Share Tech Mono"').then(()=>layout()).catch(()=>{});
+startCamera();
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>
