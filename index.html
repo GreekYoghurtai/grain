@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Grain</title>
-<meta name="claude:search" content="Grain is a vintage film camera web app for iPhone Safari. You pick a roll of film, shoot with a live film-look viewfinder, wind the film after each shot and develop a 24-shot roll, with on-camera flash look, plastic-lens softness, random exposure, light leaks, grain, double exposure, a segmented orange date stamp and film-scan borders with sprocket holes. It looks like a dark retro camera body with film canister chips, a ribbed wind wheel and a silver shutter, similar to disposable-camera apps.">
+<title>VMC</title>
+<meta name="claude:search" content="VMC is a vintage film camera web app for iPhone Safari. You pick a roll of film, shoot with a live film-look viewfinder, wind the film after each shot and develop a 24-shot roll, with on-camera flash look, plastic-lens softness, random exposure, light leaks, grain, double exposure, a segmented orange date stamp and film-scan borders with sprocket holes. It looks like a dark retro camera body with film canister chips, a ribbed wind wheel and a silver shutter, similar to disposable-camera apps.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Grain">
+<meta name="apple-mobile-web-app-title" content="VMC">
 <meta name="theme-color" content="#1c1a17">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -148,7 +148,7 @@ video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
       </button>
       <button class="tag" id="dblBtn" aria-pressed="false" aria-label="Double exposure">2×</button>
     </div>
-    <div class="logo">GRAIN</div>
+    <div class="logo">VMC</div>
     <div class="r">
       <button class="icon" id="gearBtn" aria-label="Camera settings">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h9M19 6h1M4 12h3M13 12h7M4 18h11M21 18h-1"/><circle cx="16" cy="6" r="2.5"/><circle cx="10" cy="12" r="2.5"/><circle cx="18" cy="18" r="2.5"/></svg>
@@ -238,6 +238,7 @@ const store={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k
 const load=(k,d)=>{try{return {...d,...JSON.parse(store.get(k)||'{}')}}catch{return {...d}}};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
+// Storage keys keep the app's first name, "grain": renaming them would lose people's saved photos and settings
 const S=load('grain.settings',{film:store.get('grain.film')||'sunny',date:store.get('grain.date')!=='off',year:'now',flash:false,double:false,roll:false,border:'none',expo:true,lens:true});
 const saveS=()=>store.set('grain.settings',JSON.stringify(S));
 const newTint=()=>{const r=()=>Math.random()*2-1;return {g:[1+r()*.03,1+r()*.03,1+r()*.03],b:[r()*.012,r()*.012,r()*.012]}};
@@ -483,7 +484,7 @@ function drawScan(x,cw,ch,R,n){
   x.fillStyle='rgba(240,160,60,.85)';x.font=`${fs}px "Share Tech Mono", ui-monospace, monospace`;
   const lab=(t,cx,y)=>{x.save();x.translate(cx-fs*.36,y);x.rotate(Math.PI/2);x.fillText(t,0,0);x.restore()};
   const rc=(R.x+R.w+cw-ox-hw)/2,lc=(ox+hw+R.x)/2;
-  lab(`GRAIN ${film.iso}`,rc,R.y+R.h*.06);lab(`▸ ${n}`,rc,R.y+R.h*.55);lab(`${n}A`,rc,R.y+R.h*.82);lab(`${n}`,lc,R.y+R.h*.3);
+  lab(`VMC ${film.iso}`,rc,R.y+R.h*.06);lab(`▸ ${n}`,rc,R.y+R.h*.55);lab(`${n}A`,rc,R.y+R.h*.82);lab(`${n}`,lc,R.y+R.h*.3);
   x.restore();
 }
 const nextFrame=()=>S.roll?roll.shots+1:(photos.list.length%36)+1;
@@ -576,7 +577,7 @@ async function startCamera(){
     live=false;
     $('msgText').textContent=err?.name==='NotAllowedError'
       ?'Camera access was blocked. Allow it in Settings → Safari → Camera, or take a photo below.'
-      :'Live viewfinder isn’t available here. Take a photo and Grain will develop it.';
+      :'Live viewfinder isn’t available here. Take a photo and VMC will develop it.';
     $('takeBtn').hidden=false;$('msg').classList.add('show');
   }
   updateUI();
@@ -743,7 +744,7 @@ $('delV').onclick=async()=>{
   cur=Math.min(cur,viewList.length-1);showCur();
 };
 $('saveV').onclick=async()=>{
-  const p=viewList[cur],name=`grain-${p.time}.jpg`,file=new File([p.blob],name,{type:'image/jpeg'});
+  const p=viewList[cur],name=`vmc-${p.time}.jpg`,file=new File([p.blob],name,{type:'image/jpeg'});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}
   catch(e){if(e?.name==='AbortError')return}
   const dl=await (window.claude?.use?.('downloads')||Promise.resolve(null)).catch(()=>null);
@@ -759,7 +760,7 @@ function syncSheet(){
   seg('optBorder',S.border);seg('optYear',S.year);
   $('rollRow').hidden=!S.roll;$('rollNo').textContent=roll.n;$('rollInfo').textContent=`${roll.shots} of ${ROLL} shot`;$('devNow').disabled=!roll.shots;
   $('storeNote').textContent=photos.mem
-    ?'Photos can’t be stored in this browser, so they disappear when you close Grain. Save the ones you love to Photos.'
+    ?'Photos can’t be stored in this browser, so they disappear when you close VMC. Save the ones you love to Photos.'
     :'Photos stay in this browser on your phone until you delete them. Save the ones you love to Photos.';
 }
 function closeSheet(){$('sheet').classList.remove('show')}

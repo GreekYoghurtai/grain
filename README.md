@@ -1,4 +1,4 @@
-# Grain
+# VMC
 
 A vintage film camera that runs in Safari on iPhone. Six films, a live film-look viewfinder, light leaks, flash, double exposure and 24-shot rolls.
 

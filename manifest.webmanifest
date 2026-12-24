@@ -1,6 +1,6 @@
 {
-  "name": "Grain",
-  "short_name": "Grain",
+  "name": "VMC",
+  "short_name": "VMC",
   "description": "A vintage film camera",
   "start_url": "./",
   "scope": "./",
