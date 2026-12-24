@@ -13,10 +13,10 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-512.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Fraunces:opsz,wght@9..144,800&family=Inter:wght@500;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:"Share Tech Mono";src:url(fonts/share-tech-mono.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Fraunces;src:url(fonts/fraunces.woff2) format("woff2");font-weight:800;font-display:swap}
+@font-face{font-family:Inter;src:url(fonts/inter.woff2) format("woff2");font-weight:500 700;font-display:swap}
 :root{color-scheme:dark;--body:#1c1a17;--panel:#2b2824;--cream:#ede3cf;--dim:#ede3cf88;--amber:#f2801f}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0;background:var(--body);color:var(--cream);font:16px/1.4 Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
@@ -793,6 +793,13 @@ setCurve(film);updateUI();
 document.fonts?.load('20px "Share Tech Mono"').then(()=>layout()).catch(()=>{});
 startCamera();
 requestAnimationFrame(tick);
+
+// Work without internet: sw.js keeps a copy of the app on the phone
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+  navigator.serviceWorker.ready.then(()=>{if(!store.get('grain.offline')){store.set('grain.offline','1');toast('Ready to use without internet')}});
+  navigator.storage?.persist?.().catch(()=>{});
+}
 }
 </script>
 </body>
