@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>VMC</title>
-<meta name="claude:search" content="VMC is a vintage film camera web app for iPhone Safari. You pick a roll of film, shoot with a live film-look viewfinder, wind the film after each shot and develop a 24-shot roll, with on-camera flash look, plastic-lens softness, random exposure, light leaks, grain, double exposure, a segmented orange date stamp and film-scan borders with sprocket holes. It looks like a dark retro camera body with film canister chips, a ribbed wind wheel and a silver shutter, similar to disposable-camera apps.">
+<meta name="claude:search" content="VMC is a vintage film camera web app for iPhone Safari. You pick a roll of film, shoot with a live film-look viewfinder, wind the film after each shot and develop a 24-shot roll, with on-camera flash look, plastic-lens softness, random exposure, light leaks, grain, double exposure, a segmented orange date stamp and film-scan borders with sprocket holes. A video mode records clips with sound through the same films. It looks like a dark retro camera body with film canister chips, a ribbed wind wheel and a silver shutter, similar to disposable-camera apps.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -71,13 +71,24 @@ header .r{justify-content:flex-end}
 
 /* wind wheel (roll mode) */
 #windRow{display:none;align-items:center;justify-content:center;gap:14px;flex:none;height:40px}
-body.roll #windRow{display:flex}
+body.roll:not(.video) #windRow{display:flex}
 #wheel{width:190px;height:34px;border-radius:8px;background:repeating-linear-gradient(90deg,#4d473f 0 3px,#191715 3px 9px);box-shadow:inset 0 9px 10px -5px #000d,inset 0 -9px 10px -5px #000d,0 0 0 1px #ffffff1f;touch-action:none;cursor:grab;transition:opacity .2s}
 #wheel.done{opacity:.35;cursor:default}
 #wheel.nudge{animation:nudge .35s}
 @keyframes nudge{30%{transform:translateX(-6px)}60%{transform:translateX(6px)}}
 #windLbl{font:13px "Share Tech Mono",monospace;color:var(--dim);width:118px}
 #windLbl.need{color:var(--amber)}
+
+/* photo / video switch and recording */
+#modes{display:flex;justify-content:center;gap:6px;flex:none}
+#modes button{font:14px "Share Tech Mono",monospace;min-height:36px;padding:0 18px;border-radius:99px;color:var(--dim)}
+#modes button[aria-pressed=true]{color:var(--amber);background:#ffffff12}
+#recTime{position:absolute;right:8px;top:8px;font:13px "Share Tech Mono",monospace;background:#c8201a;color:#fff;padding:4px 9px;border-radius:99px;pointer-events:none}
+body.video #dblBtn{visibility:hidden}
+body.video #shutter i{background:#e0332b}
+body.rec #shutter i{width:34px;height:34px;border-radius:8px}
+#shutter i{transition:width .15s,height .15s,border-radius .15s}
+body.rec :is(header .l,header .r,#films,#modes,#thumb,#flip){opacity:.25;pointer-events:none}
 
 /* bottom controls */
 footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;flex:none}
@@ -101,6 +112,9 @@ footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;flex:n
 #strip{display:flex;gap:8px;overflow-x:auto;flex:none;padding-bottom:2px}
 #strip button{flex:none;width:52px;height:52px;border-radius:6px;background:center/cover;opacity:.55}
 #strip button.cur{opacity:1;outline:2px solid var(--cream)}
+#big video{max-width:100%;max-height:100%}
+.clip{position:relative}
+.clip::after{content:"";position:absolute;right:5px;bottom:5px;border:solid transparent;border-width:6px 0 6px 10px;border-left-color:#fff;filter:drop-shadow(0 0 2px #000)}
 
 /* settings sheet */
 #sheet{position:fixed;inset:0;background:#0009;display:none;align-items:flex-end;z-index:20}
@@ -135,7 +149,7 @@ footer{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;flex:n
 
 #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 130px);transform:translateX(-50%);background:#000d;padding:8px 14px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:40;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
 #toast.show{opacity:1}
-video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+#video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
 </head>
@@ -164,6 +178,7 @@ video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
         <canvas id="cv"></canvas>
         <div id="ghost"></div>
         <div id="badge"></div>
+        <div id="recTime" hidden></div>
         <div id="msg">
           <p id="msgText">Starting camera…</p>
           <button class="pill" id="takeBtn">Take a photo</button>
@@ -179,8 +194,12 @@ video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
     <span id="windLbl" aria-live="polite"></span>
   </div>
 
+  <div id="modes" role="toolbar" aria-label="Photo or video">
+    <button data-m="photo" aria-pressed="true">Photo</button><button data-m="video" aria-pressed="false">Video</button>
+  </div>
+
   <footer>
-    <button id="thumb" aria-label="Open your photos"></button>
+    <button id="thumb" aria-label="Open your photos and videos"></button>
     <button id="shutter" aria-label="Take photo"><i></i></button>
     <button id="flip" aria-label="Switch camera">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>
@@ -190,7 +209,7 @@ video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
 
 <div id="viewer" role="dialog" aria-label="Your photos">
   <div class="bar"><button id="closeV">Done</button><button id="delV">Delete</button><button id="saveV">Save</button></div>
-  <div id="big"><img id="bigImg" alt="Developed photo"></div>
+  <div id="big"><img id="bigImg" alt="Developed photo"><video id="bigVid" controls playsinline loop hidden></video></div>
   <p id="hint">Tip: press and hold the photo to save it to Photos</p>
   <div id="strip"></div>
 </div>
@@ -205,7 +224,7 @@ video{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
     <div class="row col"><span><b>Border</b><small>A scanned-negative frame with sprocket holes and edge print. Instant film keeps its own frame.</small></span><div class="seg" id="optBorder"><button data-v="none">None</button><button data-v="scan">Film scan</button></div></div>
     <div class="row col"><span><b>Date stamp year</b></span><div class="seg" id="optYear"><button data-v="now">This year</button><button data-v="88">'88</button><button data-v="95">'95</button><button data-v="98">'98</button><button data-v="03">'03</button></div></div>
     <div class="row"><button class="link" id="importBtn">Develop a photo from your library</button></div>
-    <p class="note" id="storeNote">Photos stay in this browser on your phone until you delete them. Save the ones you love to Photos.</p>
+    <p class="note" id="storeNote">Photos and videos stay in this browser on your phone until you delete them. Save the ones you love to Photos.</p>
   </div>
 </div>
 
@@ -249,6 +268,8 @@ const dayTint=(()=>{let s=[...new Date().toDateString()].reduce((a,c)=>(a*31+c.c
 
 let film=FILMS.find(f=>f.id===S.film)||FILMS[0];
 let front=false,torch=false,busy=false,stream=null,track=null,live=false,pending=null;
+let mode='photo',rec=null; // always opens in photo mode, so the microphone is only asked for when Video is chosen
+const CLIP=60;            // longest video, in seconds
 const video=$('video'),cv=$('cv'),vf=$('vf');
 
 /* ---------- Saved photos (IndexedDB, with an in-memory fallback) ---------- */
@@ -261,8 +282,10 @@ const photos={list:[],mem:false,urls:new Map(),
   async init(){try{this.list=await idb.all()}catch{this.mem=true;this.list=[]}},
   async add(p){if(!this.mem){try{p.id=await idb.add(p)}catch{this.mem=true}}if(this.mem)p.id='m'+Date.now()+Math.random();this.list.push(p)},
   async update(p){if(!this.mem){try{await idb.put(p)}catch{}}},
-  async remove(p){if(!this.mem){try{await idb.del(p.id)}catch{}}this.list=this.list.filter(x=>x!==p);const u=this.urls.get(p.id);if(u){URL.revokeObjectURL(u);this.urls.delete(p.id)}},
-  url(p){let u=this.urls.get(p.id);if(!u){u=URL.createObjectURL(p.blob);this.urls.set(p.id,u)}return u},
+  async remove(p){if(!this.mem){try{await idb.del(p.id)}catch{}}this.list=this.list.filter(x=>x!==p);for(const k of [p.id,p.id+'-still']){const u=this.urls.get(k);if(u){URL.revokeObjectURL(u);this.urls.delete(k)}}},
+  make(k,b){let u=this.urls.get(k);if(!u){u=URL.createObjectURL(b);this.urls.set(k,u)}return u},
+  url(p){return this.make(p.id,p.blob)},
+  still(p){return p.kind==='video'?this.make(p.id+'-still',p.still):this.url(p)},
   developed(){return this.list.filter(p=>p.developed).sort((a,b)=>b.time-a.time)}};
 
 /* ---------- WebGL film pipeline ---------- */
@@ -273,7 +296,7 @@ varying vec2 v;
 uniform sampler2D img,curve,stampTex;
 uniform vec4 crop,stampRect;
 uniform vec2 res,leakPos;
-uniform float mirror,sat,con,bri,mono,vig,grain,leak,seed,gsize,hal,bloom,ca,dust,dseed,edge,flash,ev,soft,distort,stampOn;
+uniform float mirror,sat,con,bri,mono,vig,grain,leak,seed,gsize,hal,bloom,ca,dust,dseed,bseed,edge,flash,ev,soft,distort,stampOn;
 uniform vec3 gain,bias;
 const vec3 LUM=vec3(.2126,.7152,.0722);
 float hash(vec2 p,float s){vec3 q=fract(vec3(mod(p,4096.).xyx)*.1031+s*.713);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -335,7 +358,7 @@ void main(){
   float ex=edge<.5?v.x:edge<1.5?1.-v.x:edge<2.5?v.y:1.-v.y;
   float along=edge<1.5?v.y:v.x;
   float span=edge<1.5?res.x:res.y;
-  float wob=vnoise(vec2(along*4.,edge*7.+dseed*13.),3.1);
+  float wob=vnoise(vec2(along*4.,edge*7.+bseed*13.),3.1);
   float burn=leak*1.5*exp(-ex*span/(m*(.06+.18*wob)))*(.6+1.1*wob);
   vec3 burnCol=mono>.5?vec3(1.):mix(vec3(1.,.88,.55),vec3(1.,.18,.02),clamp(ex*span/(m*.06),0.,1.));
   L+=burn*burnCol;
@@ -385,7 +408,7 @@ gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
 gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
 const pLoc=gl.getAttribLocation(prog,'p');gl.enableVertexAttribArray(pLoc);gl.vertexAttribPointer(pLoc,2,gl.FLOAT,false,0,0);
 const U={};
-for(const n of ['img','curve','stampTex','crop','stampRect','res','leakPos','mirror','sat','con','bri','mono','vig','grain','leak','seed','gsize','hal','bloom','ca','dust','dseed','edge','flash','ev','soft','distort','stampOn','gain','bias'])U[n]=gl.getUniformLocation(prog,n);
+for(const n of ['img','curve','stampTex','crop','stampRect','res','leakPos','mirror','sat','con','bri','mono','vig','grain','leak','seed','gsize','hal','bloom','ca','dust','dseed','bseed','edge','flash','ev','soft','distort','stampOn','gain','bias'])U[n]=gl.getUniformLocation(prog,n);
 const u=(n,...a)=>gl['uniform'+a.length+'f'](U[n],...a);
 function makeTex(unit){const t=gl.createTexture();gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,t);for(const [k,val] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,val);return t}
 const imgTex=makeTex(0),curveTex=makeTex(1),stampTex=makeTex(2);
@@ -444,17 +467,18 @@ function stampFor(W,H){
 }
 
 // Draw `src` through the film into cv at outW x outH, cropping to fit.
-function render(src,sw,sh,outW,outH,{mirror=false,leakPos=[.95,.95],edge=1,dseed=(FILMS.indexOf(film)+1)*.137,seed=Math.random(),ev=0}={}){
+function render(src,sw,sh,outW,outH,{mirror=false,leakPos=[.95,.95],edge=1,dseed=(FILMS.indexOf(film)+1)*.137,bseed=dseed,seed=Math.random(),ev=0,leakAmt=1,weave=null}={}){
   if(cv.width!==outW||cv.height!==outH){cv.width=outW;cv.height=outH}
   gl.viewport(0,0,outW,outH);
   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,imgTex);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);
   const ar=outW/outH,sa=sw/sh;let cw=1,ch=1;if(sa>ar)cw=ar/sa;else ch=sa/ar;
+  let ox=0,oy=0;if(weave){cw*=.994;ch*=.994;ox=weave[0]*cw;oy=weave[1]*ch}
   const f=film,T=f.mono?{g:[1,1,1],b:[0,0,0]}:S.roll?roll.tint:dayTint,lensOn=S.lens?1:0;
-  u('crop',(1-cw)/2,(1-ch)/2,cw,ch);u('res',outW,outH);u('leakPos',...leakPos);u('mirror',mirror?1:0);
+  u('crop',(1-cw)/2+ox,(1-ch)/2+oy,cw,ch);u('res',outW,outH);u('leakPos',...leakPos);u('mirror',mirror?1:0);
   u('sat',f.sat);u('con',f.con);u('bri',f.bri);u('mono',f.mono?1:0);u('vig',f.vig);
   u('grain',f.grain);u('gsize',Math.max(1,outW/700)*f.gsz);u('seed',seed);
-  u('leak',f.leak);u('hal',f.hal);u('bloom',f.bloom);u('dust',f.dust);u('dseed',dseed);u('edge',edge);
+  u('leak',f.leak*leakAmt);u('bseed',bseed);u('hal',f.hal);u('bloom',f.bloom);u('dust',f.dust);u('dseed',dseed);u('edge',edge);
   u('ca',f.ca*lensOn);u('soft',f.lens*lensOn);u('distort',.06*f.lens*lensOn);
   u('flash',S.flash?1:0);u('ev',ev);
   u('gain',f.gain[0]*T.g[0],f.gain[1]*T.g[1],f.gain[2]*T.g[2]);u('bias',f.bias[0]+T.b[0],f.bias[1]+T.b[1],f.bias[2]+T.b[2]);
@@ -487,29 +511,32 @@ function drawScan(x,cw,ch,R,n){
   lab(`VMC ${film.iso}`,rc,R.y+R.h*.06);lab(`▸ ${n}`,rc,R.y+R.h*.55);lab(`${n}A`,rc,R.y+R.h*.82);lab(`${n}`,lc,R.y+R.h*.3);
   x.restore();
 }
-const nextFrame=()=>S.roll?roll.shots+1:(photos.list.length%36)+1;
+const nextFrame=()=>S.roll?roll.shots+1:(photos.list.filter(p=>p.kind!=='video').length%36)+1;
 
 /* ---------- UI ---------- */
 function layout(){
-  const ph=film.instant?1:4/3,G=geo(1,ph),r=$('wrap').getBoundingClientRect();
+  const ph=film.instant?1:4/3,G=mode==='video'?{l:0,r:0,t:0,b:0}:geo(1,ph),r=$('wrap').getBoundingClientRect();
   const ar=(1+G.l+G.r)/(ph+G.t+G.b);
   let w=r.width,h=w/ar;if(h>r.height){h=r.height;w=h*ar}
   const P=w/(1+G.l+G.r);
   Object.assign(vf.style,{width:w+'px',height:h+'px',padding:`${G.t*P}px ${G.r*P}px ${G.b*P}px ${G.l*P}px`});
-  vf.className=film.instant?'instant':S.border==='scan'?'scan':'';
+  vf.className=mode==='video'?'':film.instant?'instant':S.border==='scan'?'scan':'';
   const art=$('art'),dpr=Math.min(2,devicePixelRatio||1);
   art.width=Math.round(w*dpr);art.height=Math.round(h*dpr);
   const x=art.getContext('2d');x.clearRect(0,0,art.width,art.height);
   if(vf.className==='scan')drawScan(x,art.width,art.height,{x:G.l*P*dpr,y:G.t*P*dpr,w:P*dpr,h:P*ph*dpr},nextFrame());
 }
-const needWind=()=>S.roll&&!roll.wound&&!pending;
+const needWind=()=>mode==='photo'&&S.roll&&!roll.wound&&!pending;
 function updateUI(){
-  document.body.classList.toggle('roll',S.roll);
-  $('badge').textContent=`${film.name.toUpperCase()} ${film.iso}`+(S.roll?` · ${String(roll.shots).padStart(2,'0')}/${ROLL}`:'');
+  const vid=mode==='video';
+  document.body.classList.toggle('roll',S.roll);document.body.classList.toggle('video',vid);document.body.classList.toggle('rec',!!rec);
+  $('modes').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
+  $('shutter').setAttribute('aria-label',rec?'Stop recording':vid?'Start recording':'Take photo');$('recTime').hidden=!rec;
+  $('badge').textContent=`${film.name.toUpperCase()} ${film.iso}`+(S.roll&&!vid?` · ${String(roll.shots).padStart(2,'0')}/${ROLL}`:'');
   for(const [id,on] of [['dateBtn',S.date],['flashBtn',S.flash],['dblBtn',S.double]]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on)}
   $('dblBtn').classList.toggle('pending',!!pending);
   $('flip').style.visibility=live?'visible':'hidden';
-  const locked=S.roll&&roll.shots>0;
+  const locked=!vid&&S.roll&&roll.shots>0;
   document.querySelectorAll('.film').forEach(b=>{b.setAttribute('aria-pressed',b.dataset.id===film.id);b.classList.toggle('locked',locked&&b.dataset.id!==film.id)});
   const w=needWind();
   $('shutter').classList.toggle('locked',w);
@@ -522,7 +549,7 @@ function updateUI(){
 $('films').innerHTML=FILMS.map(f=>`<button class="film" data-id="${f.id}" aria-pressed="false"><div class="can" style="background:${f.color}">${f.iso}</div><span>${f.name}</span></button>`).join('');
 $('films').addEventListener('click',e=>{
   const b=e.target.closest('.film');if(!b||b.dataset.id===film.id)return;
-  if(S.roll&&roll.shots>0)return toast('Finish or develop this roll to change film');
+  if(mode==='photo'&&S.roll&&roll.shots>0)return toast('Finish or develop this roll to change film');
   film=FILMS.find(f=>f.id===b.dataset.id);S.film=film.id;saveS();
   setCurve(film);updateUI();buzz();b.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});
 });
@@ -564,35 +591,51 @@ wheel.addEventListener('keydown',e=>{if(['Enter',' ','ArrowRight'].includes(e.ke
 function nudge(){wheel.classList.remove('nudge');void wheel.offsetWidth;wheel.classList.add('nudge')}
 
 /* ---------- Camera ---------- */
+let camRun=0;
+async function openCamera(){
+  const v={facingMode:front?'user':'environment',width:{ideal:1920},height:{ideal:1440}},get=audio=>navigator.mediaDevices.getUserMedia({audio,video:v});
+  if(mode!=='video')return get(false);
+  try{return await get(true)}catch{const s=await get(false);toast('No microphone · videos will be silent');return s}
+}
 async function startCamera(){
-  stopCamera();
+  stopCamera();const run=++camRun;
   $('msgText').textContent='Starting camera…';$('msg').classList.add('show');$('takeBtn').hidden=true;
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('no camera api');
-    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:front?'user':'environment',width:{ideal:1920},height:{ideal:1440}}});
+    const s=await openCamera();
+    if(run!==camRun){s.getTracks().forEach(t=>t.stop());return} // a newer start took over
+    stream=s;
     video.srcObject=stream;await video.play();
     track=stream.getVideoTracks()[0];torch=!!(track.getCapabilities?.().torch);
     live=true;$('msg').classList.remove('show');
   }catch(err){
+    if(run!==camRun)return;
     live=false;
     $('msgText').textContent=err?.name==='NotAllowedError'
       ?'Camera access was blocked. Allow it in Settings → Safari → Camera, or take a photo below.'
       :'Live viewfinder isn’t available here. Take a photo and VMC will develop it.';
-    $('takeBtn').hidden=false;$('msg').classList.add('show');
+    $('takeBtn').hidden=mode==='video';$('msg').classList.add('show');
   }
   updateUI();
 }
-function stopCamera(){stream?.getTracks().forEach(t=>t.stop());stream=null;track=null;live=false}
-document.addEventListener('visibilitychange',()=>{if(document.hidden)stopCamera();else startCamera()});
+function stopCamera(){camRun++;stream?.getTracks().forEach(t=>t.stop());stream=null;track=null;live=false}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRec();stopCamera()}else if(!(mode==='video'&&$('viewer').classList.contains('show')))startCamera()});
 
-function previewSize(){const r=$('shot').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);const w=Math.round(Math.min(900,Math.max(240,r.width*dpr)));return film.instant?[w,w]:[w,Math.round(w*4/3)]}
+function previewSize(){if(mode==='video')return film.instant?[810,810]:[810,1080];const r=$('shot').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);const w=Math.round(Math.min(900,Math.max(240,r.width*dpr)));return film.instant?[w,w]:[w,Math.round(w*4/3)]}
 let lastFrame=0;
 function tick(now){
   if(live&&!busy&&video.readyState>=2&&video.videoWidth&&now-lastFrame>30){
     lastFrame=now;const [w,h]=previewSize();
-    render(video,video.videoWidth,video.videoHeight,w,h,{mirror:front});
+    render(video,video.videoWidth,video.videoHeight,w,h,{mirror:front,...(mode==='video'?motion(now/1000):{})});
+    if(rec)recTick();
   }
   requestAnimationFrame(tick);
+}
+// Moving film: leaks drift and breathe, dust jumps, brightness flickers and the frame wobbles slightly
+function motion(t){
+  const n=(f,p)=>Math.sin(t*f+p)*.6+Math.sin(t*f*2.3+p*1.7)*.4;
+  return {leakPos:[.95+n(.23,1)*.08,.62+n(.31,2)*.38],leakAmt:.75+n(.5,4)*.5,bseed:.3+n(.11,3)*.25,
+    dseed:Math.floor(t*7)*.137%1,ev:n(9,5)*.05,weave:[n(5.3,6)*.0012,n(6.7,7)*.0016]};
 }
 const idleCv=(()=>{const c=document.createElement('canvas');c.width=c.height=8;const x=c.getContext('2d'),g=x.createLinearGradient(0,0,8,8);g.addColorStop(0,'#2a2622');g.addColorStop(1,'#0c0b0a');x.fillStyle=g;x.fillRect(0,0,8,8);return c})();
 function drawIdle(){const [w,h]=previewSize();render(idleCv,8,8,w,h,{seed:.5})}
@@ -669,8 +712,59 @@ async function fileToRaw(file,keepAspect){
   finally{URL.revokeObjectURL(url)}
 }
 
+/* ---------- Video ---------- */
+function setMode(m){
+  if(rec||busy||m===mode)return;
+  mode=m;
+  if(pending){pending=null;$('ghost').replaceChildren()}
+  // Video can use any film. A photo roll in progress keeps its own.
+  if(m==='photo'&&S.roll&&roll.shots&&roll.film&&roll.film!==film.id){film=FILMS.find(f=>f.id===roll.film)||film;setCurve(film)}
+  startCamera();updateUI();
+}
+$('modes').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
+const clipTypes=mic=>[`video/mp4;codecs=avc1.42E01F${mic?',mp4a.40.2':''}`,'video/mp4',`video/webm;codecs=vp9${mic?',opus':''}`,'video/webm'];
+const setTorch=on=>track?.applyConstraints({advanced:[{torch:on}]}).catch(()=>{});
+const clock=s=>`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`;
+function startRec(){
+  if(!live)return toast('Video needs the live camera');
+  const type=window.MediaRecorder&&cv.captureStream&&clipTypes(stream.getAudioTracks().length>0).find(t=>MediaRecorder.isTypeSupported(t));
+  if(!type)return toast('This browser can’t record video');
+  try{
+    const [w,h]=previewSize();
+    render(video,video.videoWidth,video.videoHeight,w,h,{mirror:front,...motion(performance.now()/1000)});
+    const still=document.createElement('canvas');still.width=360;still.height=Math.round(360*h/w);still.getContext('2d').drawImage(cv,0,0,still.width,still.height);
+    const pic=cv.captureStream(30).getVideoTracks()[0],chunks=[];
+    const r=new MediaRecorder(new MediaStream([pic,...stream.getAudioTracks()]),{mimeType:type,videoBitsPerSecond:8e6,audioBitsPerSecond:128000});
+    const job={r,t0:performance.now(),dur:0,light:S.flash&&!front&&torch};
+    r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+    r.onerror=()=>stopRec();
+    r.onstop=()=>{pic.stop();if(rec===job){rec=null;updateUI()}keepClip(new Blob(chunks,{type:type.split(';')[0]}),still,job)};
+    r.start();rec=job;if(job.light)setTorch(true);
+    recTick();updateUI();
+  }catch(e){console.error(e);rec=null;updateUI();toast('Could not start recording')}
+}
+function stopRec(){
+  if(!rec)return;
+  const job=rec;rec=null;job.dur=(performance.now()-job.t0)/1000;
+  if(job.light)setTorch(false);
+  if(job.r.state!=='inactive')job.r.stop();
+  updateUI();
+}
+function recTick(){
+  const s=(performance.now()-rec.t0)/1000,t=`● ${clock(Math.min(s,CLIP))}`;
+  if($('recTime').textContent!==t)$('recTime').textContent=t;
+  if(s>=CLIP){stopRec();toast('That’s the full minute')}
+}
+async function keepClip(blob,still,job){
+  const pic=await new Promise(r=>still.toBlob(r,'image/jpeg',.85));
+  if(!blob.size||!pic)return toast('That video didn’t record, try again');
+  await photos.add({kind:'video',blob,still:pic,time:Date.now(),dur:job.dur,film:film.id,developed:true,roll:0,frame:0});
+  refreshThumb();toast('Video ready · tap the thumbnail to watch');
+}
+
 async function shoot(){
   if(busy)return;
+  if(mode==='video')return rec?stopRec():startRec();
   if(needWind()){toast('Wind the film first');nudge();return}
   let file=null;
   if(!live){file=await pickFile($('camInput'));if(!file)return}
@@ -715,42 +809,51 @@ async function developRoll(){
 
 /* ---------- Viewer ---------- */
 let viewList=[],cur=0,delArm=false,delT;
-function refreshThumb(){const p=photos.developed()[0];$('thumb').style.backgroundImage=p?`url(${photos.url(p)})`:''}
+function refreshThumb(){const p=photos.developed()[0];$('thumb').style.backgroundImage=p?`url(${photos.still(p)})`:'';$('thumb').classList.toggle('clip',p?.kind==='video')}
 function openViewer(i=0){
   viewList=photos.developed();
   if(!viewList.length)return toast(S.roll&&roll.shots?`Nothing developed yet · ${roll.shots} on this roll`:'No photos yet');
   cur=Math.min(i,viewList.length-1);$('viewer').classList.add('show');showCur();
+  if(mode==='video')stopCamera(); // with the microphone on, iPhones play sound quietly
+}
+function closeViewer(){
+  const v=$('bigVid');v.pause();v.removeAttribute('src');v.load();
+  $('viewer').classList.remove('show');
+  if(mode==='video'&&!live)startCamera();
 }
 function showCur(){
-  $('bigImg').src=photos.url(viewList[cur]);
-  $('strip').innerHTML=viewList.map((q,j)=>`<button data-i="${j}" class="${j===cur?'cur':''}" style="background-image:url(${photos.url(q)})" aria-label="Photo ${j+1}"></button>`).join('');
+  const p=viewList[cur],vid=p.kind==='video',v=$('bigVid');
+  $('bigImg').hidden=vid;v.hidden=!vid;
+  if(vid){v.poster=photos.still(p);v.src=photos.url(p)}else{v.pause();v.removeAttribute('src');$('bigImg').src=photos.url(p)}
+  $('hint').textContent=vid?'Tap Save, then Save Video, to keep it in Photos':'Tip: press and hold the photo to save it to Photos';
+  $('strip').innerHTML=viewList.map((q,j)=>`<button data-i="${j}" class="${j===cur?'cur':''}${q.kind==='video'?' clip':''}" style="background-image:url(${photos.still(q)})" aria-label="${q.kind==='video'?'Video':'Photo'} ${j+1}"></button>`).join('');
   $('strip').children[cur]?.scrollIntoView({inline:'center',block:'nearest'});
   delArm=false;$('delV').textContent='Delete';
 }
 $('thumb').onclick=()=>openViewer(0);
-$('closeV').onclick=()=>$('viewer').classList.remove('show');
+$('closeV').onclick=closeViewer;
 $('strip').onclick=e=>{const b=e.target.closest('button');if(b){cur=+b.dataset.i;showCur()}};
 addEventListener('keydown',e=>{
   if(!$('viewer').classList.contains('show'))return;
   if(e.key==='ArrowRight'&&cur<viewList.length-1){cur++;showCur()}
   if(e.key==='ArrowLeft'&&cur>0){cur--;showCur()}
-  if(e.key==='Escape')$('viewer').classList.remove('show');
+  if(e.key==='Escape')closeViewer();
 });
 $('delV').onclick=async()=>{
   if(!delArm){delArm=true;$('delV').textContent='Delete?';clearTimeout(delT);delT=setTimeout(()=>{delArm=false;$('delV').textContent='Delete'},3000);return}
   await photos.remove(viewList[cur]);refreshThumb();updateUI();
   viewList=photos.developed();
-  if(!viewList.length){$('viewer').classList.remove('show');return}
+  if(!viewList.length)return closeViewer();
   cur=Math.min(cur,viewList.length-1);showCur();
 };
 $('saveV').onclick=async()=>{
-  const p=viewList[cur],name=`vmc-${p.time}.jpg`,file=new File([p.blob],name,{type:'image/jpeg'});
+  const p=viewList[cur],vid=p.kind==='video',type=p.blob.type||(vid?'video/mp4':'image/jpeg'),name=`vmc-${p.time}.${vid?type.split('/')[1]:'jpg'}`,file=new File([p.blob],name,{type});
   try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}
   catch(e){if(e?.name==='AbortError')return}
   const dl=await (window.claude?.use?.('downloads')||Promise.resolve(null)).catch(()=>null);
   if(dl){try{await dl.save({filename:name,data:p.blob});return}catch(e){if(e?.code==='declined'||e?.code==='rate_limited')return}}
   try{const a=document.createElement('a');a.href=photos.url(p);a.download=name;document.body.appendChild(a);a.click();a.remove()}catch{}
-  toast('Press and hold the photo to save it');
+  toast(vid?'Video downloaded':'Press and hold the photo to save it');
 };
 
 /* ---------- Settings ---------- */
@@ -760,8 +863,8 @@ function syncSheet(){
   seg('optBorder',S.border);seg('optYear',S.year);
   $('rollRow').hidden=!S.roll;$('rollNo').textContent=roll.n;$('rollInfo').textContent=`${roll.shots} of ${ROLL} shot`;$('devNow').disabled=!roll.shots;
   $('storeNote').textContent=photos.mem
-    ?'Photos can’t be stored in this browser, so they disappear when you close VMC. Save the ones you love to Photos.'
-    :'Photos stay in this browser on your phone until you delete them. Save the ones you love to Photos.';
+    ?'Photos and videos can’t be stored in this browser, so they disappear when you close VMC. Save the ones you love to Photos.'
+    :'Photos and videos stay in this browser on your phone until you delete them. Save the ones you love to Photos.';
 }
 function closeSheet(){$('sheet').classList.remove('show')}
 $('gearBtn').onclick=()=>{syncSheet();$('sheet').classList.add('show')};
