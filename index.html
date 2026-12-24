@@ -269,22 +269,39 @@ const dayTint=(()=>{let s=[...new Date().toDateString()].reduce((a,c)=>(a*31+c.c
 
 let film=FILMS.find(f=>f.id===S.film)||FILMS[0];
 let front=false,torch=false,busy=false,stream=null,track=null,live=false,pending=null;
-let mode='photo',rec=null; // always opens in photo mode, so the microphone is only asked for when Video is chosen
+let mode='photo',rec=null,saving=null; // always opens in photo mode, so the microphone is only asked for when Video is chosen
 const CLIP=60;            // longest video, in seconds
 const video=$('video'),cv=$('cv'),vf=$('vf');
 
 /* ---------- Saved photos (IndexedDB, with an in-memory fallback) ---------- */
 const idb={p:null,
-  open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('grain',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}))},
-  async run(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos',mode),q=fn(t.objectStore('photos'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error)})},
+  open(){return this.p||(this.p=new Promise((res,rej)=>{const r=indexedDB.open('grain',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos',{keyPath:'id',autoIncrement:true});r.onsuccess=()=>{const db=r.result;db.onclose=()=>{this.p=null};res(db)};r.onerror=()=>rej(r.error)}))},
+  // iPhones can drop the database connection, for example after switching apps: reconnect and try once more
+  async run(mode,fn){try{return await this.once(mode,fn)}catch{const old=this.p;this.p=null;old?.then(d=>d.close()).catch(()=>{});await sleep(150);return this.once(mode,fn)}},
+  async once(mode,fn){const db=await this.open();return new Promise((res,rej)=>{const t=db.transaction('photos',mode),q=fn(t.objectStore('photos'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error)})},
   all(){return this.run('readonly',s=>s.getAll())},add(p){return this.run('readwrite',s=>s.add(p))},
   put(p){return this.run('readwrite',s=>s.put(p))},del(id){return this.run('readwrite',s=>s.delete(id))}};
 const photos={list:[],mem:false,urls:new Map(),
   async init(){try{this.list=await idb.all()}catch{this.mem=true;this.list=[]}},
-  async add(p){if(!this.mem){try{p.id=await idb.add(p)}catch{this.mem=true}}if(this.mem)p.id='m'+Date.now()+Math.random();this.list.push(p)},
-  async update(p){if(!this.mem){try{await idb.put(p)}catch{}}},
-  async remove(p){if(!this.mem){try{await idb.del(p.id)}catch{}}this.list=this.list.filter(x=>x!==p);for(const k of [p.id,p.id+'-still']){const u=this.urls.get(k);if(u){URL.revokeObjectURL(u);this.urls.delete(k)}}},
-  make(k,b){let u=this.urls.get(k);if(!u){u=URL.createObjectURL(b);this.urls.set(k,u)}return u},
+  // Stores a photo or video. If that fails it stays usable until the app closes, and is tried again with the next one.
+  async add(p){
+    this.list.push(p);const ok=await this.store(p);
+    if(ok)for(const q of this.list)if(typeof q.id==='string')await this.store(q);
+    return ok;
+  },
+  async store(p){
+    const {id,...data}=p;let key=null;
+    if(!this.mem){
+      try{key=await idb.add(data)}
+      catch{try{data.blob=new Blob([await p.blob.arrayBuffer()],{type:p.blob.type});key=await idb.add(data)}catch(e){console.error(e)}} // some iPhones refuse the original file but take a copy
+    }
+    for(const k of ['','-still']){const u=this.urls.get(id+k);if(u&&key!=null){this.urls.delete(id+k);this.urls.set(key+k,u)}}
+    p.id=key??id??'m'+Date.now()+Math.random();
+    return key!=null;
+  },
+  async update(p){if(typeof p.id==='string')await this.store(p);else if(!this.mem){try{await idb.put(p)}catch{}}},
+  async remove(p){if(!this.mem){try{await idb.del(p.id)}catch{}}this.list=this.list.filter(x=>x!==p);for(const k of [p.id+'',p.id+'-still']){const u=this.urls.get(k);if(u){URL.revokeObjectURL(u);this.urls.delete(k)}}},
+  make(k,b){k+='';let u=this.urls.get(k);if(!u){u=URL.createObjectURL(b);this.urls.set(k,u)}return u},
   url(p){return this.make(p.id,p.blob)},
   still(p){return p.kind==='video'?this.make(p.id+'-still',p.still):this.url(p)},
   developed(){return this.list.filter(p=>p.developed).sort((a,b)=>b.time-a.time)}};
@@ -532,7 +549,7 @@ function updateUI(){
   const vid=mode==='video';
   document.body.classList.toggle('roll',S.roll);document.body.classList.toggle('video',vid);document.body.classList.toggle('rec',!!rec);
   $('modes').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===mode));
-  $('shutter').setAttribute('aria-label',rec?'Stop recording':vid?'Start recording':'Take photo');$('recTime').hidden=!rec;
+  $('shutter').setAttribute('aria-label',rec?'Stop recording':vid?'Start recording':'Take photo');$('recTime').hidden=!rec&&!saving;if(saving&&!rec)$('recTime').textContent='Saving…';$('shutter').classList.toggle('busy',busy||!!saving);
   $('badge').textContent=`${film.name.toUpperCase()} ${film.iso}`+(S.roll&&!vid?` · ${String(roll.shots).padStart(2,'0')}/${ROLL}`:'');
   for(const [id,on] of [['dateBtn',S.date],['flashBtn',S.flash],['dblBtn',S.double]]){$(id).classList.toggle('on',on);$(id).setAttribute('aria-pressed',on)}
   $('dblBtn').classList.toggle('pending',!!pending);
@@ -563,7 +580,7 @@ $('dblBtn').onclick=()=>{
 $('flip').onclick=()=>{front=!front;startCamera()};
 addEventListener('resize',layout);
 
-function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),2000)}
+function toast(t,ms=2000){const el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove('show'),ms)}
 function buzz(){try{navigator.vibrate?.(10)}catch{}}
 // Mechanical sounds, synthesised
 let actx;
@@ -592,18 +609,35 @@ wheel.addEventListener('keydown',e=>{if(['Enter',' ','ArrowRight'].includes(e.ke
 function nudge(){wheel.classList.remove('nudge');void wheel.offsetWidth;wheel.classList.add('nudge')}
 
 /* ---------- Camera ---------- */
-let camRun=0;
-async function openCamera(){
-  const v={facingMode:front?'user':'environment',width:{ideal:1920},height:{ideal:1440}},get=audio=>navigator.mediaDevices.getUserMedia({audio,video:v});
-  if(mode!=='video')return get(false);
-  try{return await get(true)}catch{const s=await get(false);toast('No microphone · videos will be silent');return s}
+let camRun=0,line=Promise.resolve();
+const ask=c=>{const p=line.then(()=>navigator.mediaDevices.getUserMedia(c));line=p.catch(()=>{});return p};
+// The microphone runs beside the camera, so switching between photo and video never restarts the camera.
+// It stays on for a few seconds after leaving Video, so quick switching doesn't restart it either.
+let mic=null,micRun=0,micAsk=null,micOff=0,micNo=false;
+const viewing=()=>$('viewer').classList.contains('show');
+const micOk=()=>{const t=mic?.getAudioTracks()[0];return !!t&&t.readyState==='live'&&!t.muted};
+function startMic(){
+  clearTimeout(micOff);
+  if(micOk())return Promise.resolve(true);
+  return micAsk||(micAsk=openMic().finally(()=>{micAsk=null}));
 }
+async function openMic(){
+  const run=micRun;mic?.getTracks().forEach(t=>t.stop());mic=null;
+  try{
+    const s=await ask({audio:true,video:false});
+    if(run!==micRun){s.getTracks().forEach(t=>t.stop());return mode==='video'&&!viewing()&&!document.hidden?openMic():false}
+    mic=s;micNo=false;
+    setTimeout(()=>{if(live&&!rec&&!saving&&(track?.muted||track?.readyState==='ended'))startCamera()},700); // in case the phone paused the camera for it
+    return true;
+  }catch{if(!micNo&&mode==='video')toast('No microphone · videos will be silent');micNo=true;return false}
+}
+function stopMic(){clearTimeout(micOff);micRun++;mic?.getTracks().forEach(t=>t.stop());mic=null}
 async function startCamera(){
   stopCamera();const run=++camRun;
   $('msgText').textContent='Starting camera…';$('msg').classList.add('show');$('takeBtn').hidden=true;
   try{
     if(!navigator.mediaDevices?.getUserMedia)throw new Error('no camera api');
-    const s=await openCamera();
+    const s=await ask({audio:false,video:{facingMode:front?'user':'environment',width:{ideal:1920},height:{ideal:1440}}});
     if(run!==camRun){s.getTracks().forEach(t=>t.stop());return} // a newer start took over
     stream=s;
     video.srcObject=stream;await video.play();
@@ -620,12 +654,18 @@ async function startCamera(){
   updateUI();
 }
 function stopCamera(){camRun++;stream?.getTracks().forEach(t=>t.stop());stream=null;track=null;live=false}
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRec();stopCamera()}else if(!(mode==='video'&&$('viewer').classList.contains('show')))startCamera()});
+document.addEventListener('visibilitychange',async()=>{
+  if(document.hidden){
+    if(rec)stopRec();
+    if(saving)await saving; // let the clip finish first
+    if(document.hidden){stopCamera();stopMic()}
+  }else{startCamera();if(mode==='video'&&!viewing())startMic()}
+});
 
 function previewSize(){if(mode==='video')return film.instant?[810,810]:[810,1080];const r=$('shot').getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);const w=Math.round(Math.min(900,Math.max(240,r.width*dpr)));return film.instant?[w,w]:[w,Math.round(w*4/3)]}
 let lastFrame=0;
 function tick(now){
-  if(live&&!busy&&video.readyState>=2&&video.videoWidth&&now-lastFrame>30){
+  if(live&&!busy&&!viewing()&&video.readyState>=2&&video.videoWidth&&now-lastFrame>30){
     lastFrame=now;const [w,h]=previewSize();
     render(video,video.videoWidth,video.videoHeight,w,h,{mirror:front,...(mode==='video'?motion(now/1000):{})});
     if(rec)recTick();
@@ -680,16 +720,17 @@ function develop(raw,{ev=0,frameNo=1}={}){
   return out;
 }
 
+const NOTKEPT='Phone storage hiccup: tap Save before closing VMC';
 async function keep(canvas,{toRoll,frame}){
   const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',.9));
   if(!blob){toast('Could not develop that photo');return}
-  await photos.add({blob,time:Date.now(),film:film.id,developed:!toRoll,roll:toRoll?roll.n:0,frame});
+  const stored=await photos.add({blob,time:Date.now(),film:film.id,developed:!toRoll,roll:toRoll?roll.n:0,frame});
   if(toRoll){
     roll.shots++;roll.wound=false;roll.film=film.id;saveRoll();updateUI();
     const left=ROLL-roll.shots;
     if(left<=0){toast('Roll finished!');await sleep(800);await developRoll()}
     else toast(`${left} shot${left>1?'s':''} left · wind the film`);
-  }else{refreshThumb();updateUI();toast('Developed · tap the thumbnail to see it')}
+  }else{refreshThumb();updateUI();stored||photos.mem?toast('Developed · tap the thumbnail to see it'):toast(NOTKEPT,6000)}
 }
 
 async function exposeLive(){
@@ -715,12 +756,15 @@ async function fileToRaw(file,keepAspect){
 
 /* ---------- Video ---------- */
 function setMode(m){
-  if(rec||starting||busy||m===mode)return;
+  if(m===mode||rec||starting||busy)return;
+  if(saving)return toast('Still saving your video…');
   mode=m;
   if(pending){pending=null;$('ghost').replaceChildren()}
   // Video can use any film. A photo roll in progress keeps its own.
   if(m==='photo'&&S.roll&&roll.shots&&roll.film&&roll.film!==film.id){film=FILMS.find(f=>f.id===roll.film)||film;setCurve(film)}
-  startCamera();updateUI();
+  if(m==='video'){micNo=false;startMic()}else{clearTimeout(micOff);micOff=setTimeout(stopMic,4000)}
+  if(!live)startCamera();
+  updateUI();
 }
 $('modes').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)};
 const clipTypes=mic=>[`video/mp4;codecs=avc1.42E01F${mic?',mp4a.40.2':''}`,'video/mp4',`video/webm;codecs=vp9${mic?',opus':''}`,'video/webm'];
@@ -740,39 +784,56 @@ function retro(c,src,out){
   src.connect(shape(Math.abs)).connect(filter('lowpass',3,-6)).connect(shape(x=>STATIC*Math.min(1,Math.max(0,(x-LOUD[0])/(LOUD[1]-LOUD[0]))))).connect(level.gain);
   hiss.connect(level).connect(out);hiss.start();
 }
-// The sound to record: the microphone as it is, or through the retro filter
+// The sound to record. It always goes through the sound engine, because an iPhone recording comes out empty if the
+// microphone goes quiet on it, and the engine keeps a steady signal going whatever the microphone does.
 async function clipSound(){
-  const mic=stream.getAudioTracks(),plain={tracks:mic,end(){}};
-  if(!S.retro||!mic.length)return plain;
+  const none={tracks:[],end(){}};
+  if(micNo)return none;
   let c;
+  try{c=new (window.AudioContext||window.webkitAudioContext)();c.resume().catch(()=>{})}catch(e){console.error(e)}
+  const ok=await Promise.race([startMic(),sleep(3000)]);
+  if(!ok||!mic){c?.close().catch(()=>{});return none}
+  const plain={tracks:mic.getAudioTracks(),end(){}};
   try{
-    c=new (window.AudioContext||window.webkitAudioContext)();
-    if(c.state!=='running')await Promise.race([c.resume(),sleep(800)]);
+    for(let i=0;i<20&&!(c.state==='running'&&c.currentTime>0);i++)await sleep(40);
     if(c.state!=='running')throw new Error('audio did not start');
-    const src=c.createMediaStreamSource(new MediaStream(mic)),out=c.createMediaStreamDestination();
-    retro(c,src,out);
+    const src=c.createMediaStreamSource(mic),out=c.createMediaStreamDestination();
+    if(S.retro)retro(c,src,out);else src.connect(out);
     return {src,tracks:out.stream.getAudioTracks(),end(){c.close().catch(()=>{})}};
-  }catch(e){console.error(e);c?.close().catch(()=>{});toast('Retro audio didn’t start · using normal sound');return plain}
+  }catch(e){
+    console.error(e);c?.close().catch(()=>{});
+    if(S.retro)toast('Retro audio didn’t start · using normal sound');
+    return plain;
+  }
 }
 let starting=false;
+// One recorder. It hands over what it has every second, so a clip survives even if the ending goes wrong.
+function recorder(tracks,type){
+  const r=new MediaRecorder(new MediaStream(tracks),{mimeType:type,videoBitsPerSecond:8e6,audioBitsPerSecond:128000}),chunks=[];
+  r.ondataavailable=e=>{if(e.data?.size)chunks.push(e.data)};
+  const done=new Promise(res=>{r.onstop=res;r.onerror=res});
+  r.start(1000);
+  return {chunks,done,size:()=>chunks.reduce((n,b)=>n+b.size,0),stop(){try{if(r.state!=='inactive')r.stop()}catch(e){console.error(e)}},blob:()=>new Blob(chunks,{type:type.split(';')[0]})};
+}
+const canvasTrack=()=>cv.captureStream(30).getVideoTracks()[0];
 async function startRec(){
   if(starting)return;
+  if(saving)return toast('Still saving your video…');
   if(!live)return toast('Video needs the live camera');
-  const type=window.MediaRecorder&&cv.captureStream&&clipTypes(stream.getAudioTracks().length>0).find(t=>MediaRecorder.isTypeSupported(t));
-  if(!type)return toast('This browser can’t record video');
+  const best=sound=>window.MediaRecorder&&cv.captureStream&&clipTypes(sound).find(t=>MediaRecorder.isTypeSupported(t));
+  if(!best(false))return toast('This browser can’t record video');
   starting=true;const from=stream,sound=await clipSound();starting=false;
-  if(stream!==from||!live)return sound.end(); // the camera changed while the sound was starting
+  if(stream!==from||!live||mode!=='video')return sound.end(); // the camera changed while the sound was starting
   try{
     const [w,h]=previewSize();
     render(video,video.videoWidth,video.videoHeight,w,h,{mirror:front,...motion(performance.now()/1000)});
     const still=document.createElement('canvas');still.width=360;still.height=Math.round(360*h/w);still.getContext('2d').drawImage(cv,0,0,still.width,still.height);
-    const pic=cv.captureStream(30).getVideoTracks()[0],chunks=[];
-    const r=new MediaRecorder(new MediaStream([pic,...sound.tracks]),{mimeType:type,videoBitsPerSecond:8e6,audioBitsPerSecond:128000});
-    const job={r,t0:performance.now(),dur:0,light:S.flash&&!front&&torch};
-    r.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
-    r.onerror=()=>stopRec();
-    r.onstop=()=>{pic.stop();sound.end();if(rec===job){rec=null;updateUI()}keepClip(new Blob(chunks,{type:type.split(';')[0]}),still,job)};
-    r.start();rec=job;if(job.light)setTorch(true);
+    const pics=[canvasTrack()],main=recorder([pics[0],...sound.tracks],best(sound.tracks.length>0));
+    const job={main,spare:null,pics,sound,still,film:film.id,t0:performance.now(),dur:0,light:S.flash&&!front&&torch,
+      // Nothing coming out of the main recorder: start a second one with the picture only
+      backup(){try{const t=canvasTrack();pics.push(t);this.spare=recorder([t],best(false))}catch(e){console.error(e);this.spare={size:()=>0,stop(){},done:null}}}};
+    main.done.then(()=>{if(rec===job)stopRec()});
+    rec=job;if(job.light)setTorch(true);
     recTick();updateUI();
   }catch(e){console.error(e);sound.end();rec=null;updateUI();toast('Could not start recording')}
 }
@@ -780,19 +841,27 @@ function stopRec(){
   if(!rec)return;
   const job=rec;rec=null;job.dur=(performance.now()-job.t0)/1000;
   if(job.light)setTorch(false);
-  if(job.r.state!=='inactive')job.r.stop();
+  saving=keepClip(job).catch(e=>{console.error(e);toast('That video couldn’t be saved, sorry',4000)}).finally(()=>{saving=null;updateUI()});
   updateUI();
 }
 function recTick(){
   const s=(performance.now()-rec.t0)/1000,t=`● ${clock(Math.min(s,CLIP))}`;
   if($('recTime').textContent!==t)$('recTime').textContent=t;
+  if(s>3&&!rec.spare&&!rec.main.size())rec.backup();
   if(s>=CLIP){stopRec();toast('That’s the full minute')}
 }
-async function keepClip(blob,still,job){
-  const pic=await new Promise(r=>still.toBlob(r,'image/jpeg',.85));
-  if(!blob.size||!pic)return toast('That video didn’t record, try again');
-  await photos.add({kind:'video',blob,still:pic,time:Date.now(),dur:job.dur,film:film.id,developed:true,roll:0,frame:0});
-  refreshThumb();toast('Video ready · tap the thumbnail to watch');
+async function keepClip(job){
+  const parts=[job.main,job.spare].filter(Boolean);
+  parts.forEach(p=>p.stop());
+  await Promise.race([Promise.all(parts.map(p=>p.done)),sleep(4000)]); // iPhones sometimes never say they are done
+  job.pics.forEach(t=>t.stop());job.sound.end();
+  const good=job.main.size()>20000||!job.spare?job.main:parts.sort((a,b)=>b.size()-a.size())[0];
+  if(!good.size())return toast('Your phone didn’t record that one, please try again',5000);
+  const still=await new Promise(r=>job.still.toBlob(r,'image/jpeg',.85));
+  const stored=await photos.add({kind:'video',blob:good.blob(),still,time:Date.now(),dur:job.dur,film:job.film,developed:true,roll:0,frame:0});
+  refreshThumb();
+  if(!stored&&!photos.mem)toast(NOTKEPT,6000);
+  else toast(good===job.main?'Video ready · tap the thumbnail to watch':'Video saved, but without sound this time',good===job.main?2000:4000);
 }
 
 async function shoot(){
@@ -847,12 +916,12 @@ function openViewer(i=0){
   viewList=photos.developed();
   if(!viewList.length)return toast(S.roll&&roll.shots?`Nothing developed yet · ${roll.shots} on this roll`:'No photos yet');
   cur=Math.min(i,viewList.length-1);$('viewer').classList.add('show');showCur();
-  if(mode==='video')stopCamera(); // with the microphone on, iPhones play sound quietly
+  if(mode==='video')stopMic(); // with the microphone on, iPhones play sound quietly
 }
 function closeViewer(){
   const v=$('bigVid');v.pause();v.removeAttribute('src');v.load();
   $('viewer').classList.remove('show');
-  if(mode==='video'&&!live)startCamera();
+  if(mode==='video')startMic();
 }
 function showCur(){
   const p=viewList[cur],vid=p.kind==='video',v=$('bigVid');
