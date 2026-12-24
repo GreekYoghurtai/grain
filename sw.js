@@ -1,9 +1,9 @@
 // Keeps a copy of VMC on the phone so it opens without internet.
 // Fonts come from the saved copy. Everything else asks the internet first, so updates
 // still arrive, and falls back to the saved copy if there is no answer within 2.5 seconds.
-const CACHE = 'vmc-1';
+const CACHE = 'vmc-2';
 const FONTS = ['fonts/share-tech-mono.woff2', 'fonts/fraunces.woff2', 'fonts/inter.woff2'];
-const FILES = ['./', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png', ...FONTS];
+const FILES = ['./', 'manifest.webmanifest', 'vmc-icon-180.png', 'vmc-icon-512.png', ...FONTS];
 const full = f => new URL(f, self.registration.scope).href;
 
 self.addEventListener('install', e => e.waitUntil((async () => {
